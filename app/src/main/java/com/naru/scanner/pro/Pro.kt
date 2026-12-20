@@ -59,7 +59,7 @@ object Pro {
 enum class Plan(val productId: String, val subscription: Boolean) {
     YEARLY("naru_pro_yearly", true),
     MONTHLY("naru_pro_monthly", true),
-    LIFETIME("naru_pro_lifetime", false),
+    LIFETIME("naru_pro_forever", false),
 }
 
 /** Google Play Billing. لو التطبيق مش متنزّل من المتجر، الشراء بيبقى مش متاح (مفيش كراش). */
