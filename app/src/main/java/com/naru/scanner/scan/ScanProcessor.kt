@@ -38,7 +38,7 @@ object ScanProcessor {
     fun decode(ctx: Context, file: File, maxSide: Int): Bitmap? =
         ImageLoader.decode(ctx, Uri.fromFile(file), maxSide)
 
-    private fun ensureMutable(b: Bitmap): Bitmap {
+    fun ensureMutable(b: Bitmap): Bitmap {
         if (b.isMutable && b.config == Bitmap.Config.ARGB_8888) return b
         val c = b.copy(Bitmap.Config.ARGB_8888, true)
         b.recycle()
@@ -74,7 +74,7 @@ object ScanProcessor {
 
     fun rotate(b: Bitmap, deg: Int): Bitmap {
         val r = ((deg % 360) + 360) % 360
-        if (r == 0) return b
+        if (r == 0) return ensureMutable(b)
         val m = Matrix().apply { postRotate(r.toFloat()) }
         val out = Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, false)
         if (out !== b) b.recycle()

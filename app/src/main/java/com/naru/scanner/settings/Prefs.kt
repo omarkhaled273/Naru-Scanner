@@ -28,6 +28,7 @@ object Prefs {
     private val _saveToFolder = mutableStateOf(true)
     private val _sort = mutableStateOf(DocSort.DATE)
     private val _grid = mutableStateOf(false)
+    private val _author = mutableStateOf("")
 
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("naru_prefs", Context.MODE_PRIVATE)
@@ -39,7 +40,16 @@ object Prefs {
         _saveToFolder.value = sp.getBoolean("saveToFolder", true)
         _sort.value = enumOr(sp.getString("sort", null), DocSort.DATE)
         _grid.value = sp.getBoolean("grid", false)
+        _author.value = sp.getString("author", "") ?: ""
     }
+
+    /** قيم صغيرة للمحرر (آخر خط/لون اتستخدم...). */
+    fun getString(key: String, def: String): String = if (::sp.isInitialized) sp.getString(key, def) ?: def else def
+    fun putString(key: String, v: String) { if (::sp.isInitialized) sp.edit().putString(key, v).apply() }
+    fun getFloat(key: String, def: Float): Float = if (::sp.isInitialized) sp.getFloat(key, def) else def
+    fun putFloat(key: String, v: Float) { if (::sp.isInitialized) sp.edit().putFloat(key, v).apply() }
+    fun getInt(key: String, def: Int): Int = if (::sp.isInitialized) sp.getInt(key, def) else def
+    fun putInt(key: String, v: Int) { if (::sp.isInitialized) sp.edit().putInt(key, v).apply() }
 
     private inline fun <reified T : Enum<T>> enumOr(v: String?, def: T): T =
         runCatching { if (v == null) def else enumValueOf<T>(v) }.getOrDefault(def)
@@ -88,6 +98,11 @@ object Prefs {
     var grid: Boolean
         get() = _grid.value
         set(v) = put(_grid, "grid", v)
+
+    /** اسم صاحب التعليقات في ملفات PDF. */
+    var author: String
+        get() = _author.value
+        set(v) = put(_author, "author", v)
 
     /** اللغة الفعلية (لو "النظام" بنشوف لغة الموبايل). */
     val isArabic: Boolean

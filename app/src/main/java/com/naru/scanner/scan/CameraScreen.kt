@@ -33,6 +33,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -150,7 +151,8 @@ private fun CameraContent(nav: NavHostController) {
 
     val previewView = remember {
         PreviewView(ctx).apply {
-            scaleType = PreviewView.ScaleType.FILL_CENTER
+            // بنعرض الكادر كامل (4:3) من غير قص، فاللي بتشوفه هو اللي هيتصوّر بالظبط
+            scaleType = PreviewView.ScaleType.FIT_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
@@ -178,6 +180,7 @@ private fun CameraContent(nav: NavHostController) {
                     .build(),
             )
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
             .build()
     }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -191,6 +194,7 @@ private fun CameraContent(nav: NavHostController) {
     var autoProgress by remember { mutableFloatStateOf(0f) }
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
     var askDiscard by remember { mutableStateOf(false) }
+    var zoomLabel by remember { mutableStateOf<Float?>(null) }
     val flash = remember { Animatable(0f) }
     val pages = ScanSession.pages
 
@@ -248,12 +252,9 @@ private fun CameraContent(nav: NavHostController) {
         val executor = Executors.newSingleThreadExecutor()
         analysis.setAnalyzer(executor) { image ->
             try {
-                val plane = image.planes[0]
-                val buf = plane.buffer
-                val bytes = ByteArray(buf.remaining())
-                buf.get(bytes)
-                val step = if (image.width >= 1000) 4 else 2
-                val q = DocDetector.detectLuma(bytes, image.width, image.height, plane.rowStride, step)
+                val frame = image.toBitmap()
+                val q = DocDetector.detect(frame, 320)
+                frame.recycle()
                 val rot = image.imageInfo.rotationDegrees
                 val rq = q?.let { rotateQuad(it, rot) }
                 val aspect = if (rot % 180 == 0) image.width.toFloat() / image.height else image.height.toFloat() / image.width
@@ -283,6 +284,13 @@ private fun CameraContent(nav: NavHostController) {
         }
     }
 
+    LaunchedEffect(zoomLabel) {
+        if (zoomLabel != null) {
+            kotlinx.coroutines.delay(1200)
+            zoomLabel = null
+        }
+    }
+
     LaunchedEffect(focusPoint) {
         if (focusPoint != null) {
             kotlinx.coroutines.delay(900)
@@ -302,6 +310,17 @@ private fun CameraContent(nav: NavHostController) {
             Modifier
                 .fillMaxSize()
                 .pointerInput(camera) {
+                    detectTransformGestures { _, _, zoom, _ ->
+                        val cam = camera ?: return@detectTransformGestures
+                        val zs = cam.cameraInfo.zoomState.value ?: return@detectTransformGestures
+                        if (zoom != 1f) {
+                            val z = (zs.zoomRatio * zoom).coerceIn(zs.minZoomRatio, zs.maxZoomRatio.coerceAtMost(8f))
+                            cam.cameraControl.setZoomRatio(z)
+                            zoomLabel = z
+                        }
+                    }
+                }
+                .pointerInput(camera) {
                     detectTapGestures { pos ->
                         val cam = camera ?: return@detectTapGestures
                         val point = previewView.meteringPointFactory.createPoint(pos.x, pos.y)
@@ -316,7 +335,8 @@ private fun CameraContent(nav: NavHostController) {
                 val vh = size.height
                 val dispW: Float
                 val dispH: Float
-                if (vw / vh > frameAspect) { dispW = vw; dispH = vw / frameAspect } else { dispH = vh; dispW = vh * frameAspect }
+                // نفس حسابات FIT_CENTER بتاعة المعاينة
+                if (vw / vh > frameAspect) { dispH = vh; dispW = vh * frameAspect } else { dispW = vw; dispH = vw / frameAspect }
                 val ox = (vw - dispW) / 2f
                 val oy = (vh - dispH) / 2f
                 val pts = q.points.map { Offset(ox + it.x * dispW, oy + it.y * dispH) }
@@ -334,6 +354,16 @@ private fun CameraContent(nav: NavHostController) {
             }
             focusPoint?.let {
                 drawCircle(Color.White, radius = 34.dp.toPx(), center = it, style = Stroke(width = 2.dp.toPx()))
+            }
+        }
+
+        zoomLabel?.let { z ->
+            Surface(
+                color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(50),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                Text(String.format(java.util.Locale.US, "%.1f×", z), color = Color.White, style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
 

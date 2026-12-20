@@ -59,11 +59,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -76,6 +79,8 @@ import com.naru.scanner.ui.Routes
 import com.naru.scanner.ui.common.ConfirmDialog
 import com.naru.scanner.ui.common.NaruTopBar
 import com.naru.scanner.ui.common.ProgressDialog
+import com.naru.scanner.ui.common.ZoomState
+import com.naru.scanner.ui.common.zoomable
 import com.naru.scanner.util.MediaSaver
 import com.naru.scanner.util.prettyStamp
 import com.naru.scanner.util.toast
@@ -225,23 +230,31 @@ fun ReviewScreen(nav: NavHostController) {
 @Composable
 private fun PagePreview(p: ScanPage, n: Int) {
     val ctx = LocalContext.current
+    val zoom = remember(p.id) { ZoomState() }
     val bmp by produceState<Bitmap?>(null, p.key()) {
-        value = ScanSession.preview(ctx, p, 1400)
+        value = ScanSession.preview(ctx, p, 1600)
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // لما تكبّر بنجيب نسخة أدق
+    val hiWanted = zoom.scale > 1.6f
+    val hi by produceState<Bitmap?>(null, p.key(), hiWanted) {
+        value = if (hiWanted) ScanSession.preview(ctx, p, 3000) else null
+    }
+    LaunchedEffect(p.key()) { zoom.reset() }
+    Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
         Crossfade(targetState = bmp, label = "page") { b ->
             if (b == null) {
                 CircularProgressIndicator()
             } else {
-                Box(contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().testTag("reviewPage").zoomable(zoom), contentAlignment = Alignment.Center) {
                     Image(
-                        b.asImageBitmap(), null,
+                        (hi ?: b).asImageBitmap(), null,
                         Modifier
                             .aspectRatio(b.width.toFloat() / b.height)
                             .shadow(14.dp, RoundedCornerShape(6.dp))
                             .clip(RoundedCornerShape(6.dp))
                             .background(Color.White),
                         contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.High,
                     )
                 }
             }

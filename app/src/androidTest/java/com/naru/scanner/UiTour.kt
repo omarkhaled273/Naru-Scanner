@@ -4,7 +4,15 @@ import android.Manifest
 import android.graphics.Color
 import android.net.Uri
 import android.view.KeyEvent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -98,6 +106,11 @@ class UiTour {
         pause()
     }
 
+    private fun canvas(block: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) {
+        compose.onNodeWithTag("editorCanvas").performTouchInput(block)
+        pause(900)
+    }
+
     private fun shot(name: String) {
         pause()
         TestUtil.screen(ctx, name)
@@ -131,22 +144,77 @@ class UiTour {
             tap("نارو")
             tap("الرئيسية")
 
-            // عارض + كتابة (من تبويب المستندات: الشاشة صغيرة في المحاكي)
+            // العارض: زوم وسحب في كل الاتجاهات
             tap("المستندات")
             compose.onAllNodesWithText("عقد إيجار")[0].performClick()
-            shot("u08_viewer")
-            compose.onNodeWithContentDescription("المزيد").performClick()
-            pause(500)
-            tap("كتابة وتوقيع")
+            shot("v01_viewer")
+            compose.onNodeWithTag("viewerPages").performTouchInput {
+                pinch(center - Offset(40f, 0f), center - Offset(260f, 0f), center + Offset(40f, 0f), center + Offset(260f, 0f), 700)
+            }
+            pause()
+            compose.onNodeWithTag("viewerPages").performTouchInput { swipe(center, center - Offset(-120f, 500f), 500) }
+            shot("v02_viewer_zoom_pan")
+            compose.onNodeWithTag("viewerPages").performTouchInput { swipe(center, center + Offset(0f, 900f), 400) }
+            pause()
+            compose.onNodeWithTag("viewerPages").performTouchInput { swipe(center, center + Offset(0f, 900f), 400) }
+            shot("v03_viewer_zoom_top")
+            compose.onNodeWithTag("viewerPages").performTouchInput { doubleClick(center) }
+            pause()
+
+            // المحرر
+            tap("تعديل")
+            shot("e01_editor")
+            tap("أشكال")
+            canvas { swipe(Offset(width * 0.25f, height * 0.30f), Offset(width * 0.62f, height * 0.46f), 450) }
+            shot("e02_shape")
+            tap("قلم")
+            canvas {
+                down(Offset(width * 0.22f, height * 0.62f))
+                moveTo(Offset(width * 0.30f, height * 0.56f)); moveTo(Offset(width * 0.38f, height * 0.64f))
+                moveTo(Offset(width * 0.46f, height * 0.56f)); moveTo(Offset(width * 0.54f, height * 0.64f))
+                up()
+            }
+            shot("e03_pen")
+            tap("تظليل")
+            canvas { swipe(Offset(width * 0.18f, height * 0.22f), Offset(width * 0.80f, height * 0.225f), 450) }
+            shot("e04_mark")
+            tap("تعليق")
+            canvas { click(Offset(width * 0.82f, height * 0.14f)) }
+            pause()
+            compose.onAllNodes(hasSetTextAction())[0].performTextInput("راجع الرقم ده")
+            tap("تم")
+            shot("e05_note")
             tap("نص")
-            compose.onNode(hasSetTextAction()).performTextInput("تم التوقيع ✓ Naru")
-            tap("إضافة")
-            shot("u09_text_added")
+            canvas { click(Offset(width * 0.5f, height * 0.76f)) }
+            pause()
+            compose.onAllNodes(hasSetTextAction())[0].performTextInput("الإجمالي: 1500 ريال")
+            tap("تم")
+            shot("e06_text")
+            tap("نارو سانس")
+            shot("e07_font_picker")
+            tap("رقعة")
+            tap("تم")
+            shot("e08_text_ruqaa")
             tap("توقيع")
-            shot("u10_signature")
-            tap("إلغاء")
+            compose.onNodeWithTag("signPad").performTouchInput {
+                down(Offset(width * 0.15f, height * 0.65f))
+                moveTo(Offset(width * 0.30f, height * 0.25f)); moveTo(Offset(width * 0.42f, height * 0.70f))
+                moveTo(Offset(width * 0.58f, height * 0.30f)); moveTo(Offset(width * 0.80f, height * 0.60f))
+                up()
+            }
+            shot("e09_signature_sheet")
+            tap("تم")
+            shot("e10_signature_placed")
+            tap("الصفحات")
+            shot("e11_pages")
+            tap("لف يمين")
+            shot("e12_rotated")
+            tap("لف شمال")
+            tap("حفظ")
+            tap("نسخة جديدة")
+            pause(5000)
+            shot("e13_saved_viewer")
             back()
-            tap("خروج")
             back()
 
             // الماسح
@@ -155,6 +223,14 @@ class UiTour {
             shot("u11_camera")
             compose.onNodeWithText("2").performClick()
             shot("u12_review")
+            compose.onAllNodesWithTag("reviewPage")[0].performTouchInput {
+                pinch(center - Offset(30f, 0f), center - Offset(200f, 0f), center + Offset(30f, 0f), center + Offset(200f, 0f), 600)
+            }
+            pause()
+            compose.onAllNodesWithTag("reviewPage")[0].performTouchInput { swipe(center, center + Offset(150f, 300f), 400) }
+            shot("u12b_review_zoom")
+            compose.onAllNodesWithTag("reviewPage")[0].performTouchInput { doubleClick(center) }
+            pause()
             tap("مستند")
             shot("u13_review_document")
             tap("قص")

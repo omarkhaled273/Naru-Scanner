@@ -52,7 +52,7 @@ object TestUtil {
      * صورة "مصوّرة" واقعية: ورقة على مكتب خشب بمنظور مايل وضل.
      * corners = TL,TR,BR,BL نسبي (8 أرقام).
      */
-    fun scenePhoto(page: Bitmap, w: Int, h: Int, corners: FloatArray, shadow: Boolean = true): Bitmap {
+    fun scenePhoto(page: Bitmap, w: Int, h: Int, corners: FloatArray, shadow: Boolean = true, clutter: Boolean = false): Bitmap {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -63,6 +63,22 @@ object TestUtil {
             p.color = Color.argb(28 + (i * 37) % 30, 50, 25, 8)
             val y = i * h / 80f + (i * 13) % 9
             c.drawRect(0f, y, w.toFloat(), y + 3f + (i % 4), p)
+        }
+        if (clutter) {
+            // أرضية فاتحة بيج تحت-شمال + ورق أبيض تاني لازق في ركن الصفحة (زي صورة العقد)
+            p.color = Color.rgb(197, 172, 142)
+            c.drawRect(0f, h * 0.55f, w * 0.10f, h.toFloat(), p)
+            val x0 = corners[0] * w
+            val y0 = corners[1] * h
+            val other = android.graphics.Path().apply {
+                moveTo(x0 - w * 0.30f, y0 - h * 0.10f)
+                lineTo(x0 + w * 0.05f, y0 - h * 0.16f)
+                lineTo(x0 + w * 0.10f, y0 + h * 0.05f)
+                lineTo(x0 - w * 0.25f, y0 + h * 0.12f)
+                close()
+            }
+            p.color = Color.rgb(243, 243, 243)
+            c.drawPath(other, p)
         }
         val m = android.graphics.Matrix()
         val dst = FloatArray(8) { if (it % 2 == 0) corners[it] * w else corners[it] * h }

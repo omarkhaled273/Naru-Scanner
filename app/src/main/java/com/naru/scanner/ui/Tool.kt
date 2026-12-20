@@ -8,7 +8,7 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.FormatListNumbered
-import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -25,7 +25,7 @@ enum class Tool(val id: String, val icon: ImageVector, val cat: ToolCat, val tin
     IMAGES_TO_PDF("images", Icons.Outlined.AddPhotoAlternate, ToolCat.CREATE, Color(0xFF2F7BFF)),
     EXTRACT_IMAGES("extract", Icons.Outlined.Collections, ToolCat.CREATE, Color(0xFF12B886)),
     PDF_TO_IMAGES("render", Icons.Outlined.Image, ToolCat.CREATE, Color(0xFF8B5CF6)),
-    EDIT("edit", Icons.Outlined.Gesture, ToolCat.EDIT, Color(0xFFFF5C8A)),
+    EDIT("edit", Icons.Outlined.Edit, ToolCat.EDIT, Color(0xFFFF5C8A)),
     WATERMARK("watermark", Icons.AutoMirrored.Outlined.BrandingWatermark, ToolCat.EDIT, Color(0xFF22C3EE)),
     PAGE_NUMBERS("numbers", Icons.Outlined.FormatListNumbered, ToolCat.EDIT, Color(0xFFF2A900)),
     ORGANIZE("organize", Icons.Outlined.ViewModule, ToolCat.ORGANIZE, Color(0xFF6E7BFF)),

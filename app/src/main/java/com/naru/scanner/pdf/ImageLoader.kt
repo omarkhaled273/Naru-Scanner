@@ -34,8 +34,9 @@ object ImageLoader {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        // بنفك بأقل تصغير يفضل بعده الضلع ≥ المطلوب، وبعدين بنصغّر بدقة (عشان المعاينة تبقى حادة)
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / sample > maxDim) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         var bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
         val big = max(bmp.width, bmp.height)

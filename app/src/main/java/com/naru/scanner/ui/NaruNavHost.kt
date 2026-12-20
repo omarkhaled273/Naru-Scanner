@@ -21,7 +21,7 @@ import com.naru.scanner.i18n.I18n
 import com.naru.scanner.scan.CameraScreen
 import com.naru.scanner.scan.CropScreen
 import com.naru.scanner.scan.ReviewScreen
-import com.naru.scanner.ui.annotate.AnnotateScreen
+import com.naru.scanner.ui.editor.EditorScreen
 import com.naru.scanner.ui.home.HomeScreen
 import com.naru.scanner.ui.organize.OrganizeScreen
 import com.naru.scanner.ui.tool.ToolScreen
@@ -106,7 +106,7 @@ fun NaruNavHost(incomingPdf: Uri?, onIncomingHandled: () -> Unit) {
         }
         composable("edit?path={path}", arguments = pathArg) { e ->
             val path = e.arguments?.getString("path")
-            if (path != null) AnnotateScreen(nav, File(path))
+            if (path != null) EditorScreen(nav, File(path))
         }
         composable(
             "tool/{tool}?path={path}",

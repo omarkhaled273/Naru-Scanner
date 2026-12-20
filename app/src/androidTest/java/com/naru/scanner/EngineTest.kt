@@ -17,6 +17,12 @@ import com.naru.scanner.pdf.PdfOps
 import com.naru.scanner.pdf.PdfSession
 import com.naru.scanner.pdf.Placement
 import com.naru.scanner.pdf.TextBitmap
+import com.naru.scanner.ui.editor.EDoc
+import com.naru.scanner.ui.editor.EItem
+import com.naru.scanner.ui.editor.EPage
+import com.naru.scanner.ui.editor.ItemType
+import com.naru.scanner.ui.editor.ShapeKind
+import com.naru.scanner.ui.editor.TextLayouts
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import kotlinx.coroutines.runBlocking
@@ -303,6 +309,161 @@ class EngineTest {
         assertEquals(0, count(renamed.name))
         log("public folder mirror OK")
     }
+
+    @Test
+    fun detectorClutteredScene() {
+        // ورق تاني لازق في ركن الصفحة + أرضية فاتحة: لازم القص يمسك الصفحة بس
+        val expected = floatArrayOf(0.18f, 0.14f, 0.86f, 0.11f, 0.92f, 0.88f, 0.12f, 0.84f)
+        val page = TestUtil.page("عقد Contract", Color.rgb(30, 58, 138), w = 1654, h = 2339)
+        val photo = TestUtil.scenePhoto(page, 2250, 3000, expected, clutter = true)
+        val f = TestUtil.saveJpeg(photo, File(dir, "clutter.jpg"), 92)
+        val q = com.naru.scanner.scan.DocDetector.detect(com.naru.scanner.scan.ScanProcessor.decode(ctx, f, 1024)!!, 1024)
+        assertNotNull("cluttered page not detected", q)
+        val pts = q!!.points
+        log("cluttered " + pts.joinToString { "(%.3f,%.3f)".format(it.x, it.y) })
+        // صورة للمراجعة: المشهد + الإطار المكتشف
+        val vis = Bitmap.createScaledBitmap(photo, 750, 1000, true).copy(Bitmap.Config.ARGB_8888, true)
+        val cv = android.graphics.Canvas(vis)
+        val pp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.RED; style = android.graphics.Paint.Style.STROKE; strokeWidth = 5f }
+        val path = android.graphics.Path()
+        pts.forEachIndexed { i, pt -> if (i == 0) path.moveTo(pt.x * 750, pt.y * 1000) else path.lineTo(pt.x * 750, pt.y * 1000) }
+        path.close()
+        cv.drawPath(path, pp)
+        TestUtil.shot(ctx, "e_clutter_detect", vis)
+        for (i in 0 until 4) {
+            val dx = kotlin.math.abs(pts[i].x - expected[i * 2])
+            val dy = kotlin.math.abs(pts[i].y - expected[i * 2 + 1])
+            assertTrue("cluttered corner $i off by ($dx,$dy)", dx < 0.025f && dy < 0.025f)
+        }
+    }
+
+    @Test
+    fun fontsLoadAndImport() {
+        val reg = com.naru.scanner.fonts.FontRegistry
+        for (f in reg.bundled) {
+            val tf = reg.base(f.id)
+            assertNotNull(tf)
+            if (f.res != 0) assertTrue("font ${f.id} not loaded", tf != android.graphics.Typeface.DEFAULT)
+        }
+        val src = File(dir, "My Signature Font.ttf")
+        ctx.resources.openRawResource(com.naru.scanner.R.font.great_vibes).use { i -> src.outputStream().use { i.copyTo(it) } }
+        val spec = reg.import(ctx, Uri.fromFile(src))
+        assertNotNull("valid font import failed", spec)
+        assertTrue(reg.userFonts.any { it.id == spec!!.id })
+        assertTrue(reg.base(spec!!.id) != android.graphics.Typeface.DEFAULT)
+        val bad = File(dir, "bad.ttf").apply { writeBytes(ByteArray(5000) { (it * 31).toByte() }) }
+        assertTrue("invalid font accepted", reg.import(ctx, Uri.fromFile(bad)) == null)
+        reg.delete(spec)
+        assertFalse(reg.userFonts.any { it.id == spec.id })
+        log("fonts OK: ${reg.bundled.size} bundled")
+    }
+
+    private fun px(b: Bitmap, xPt: Float, yPt: Float, wPt: Float): Int {
+        val k = b.width / wPt
+        return b.getPixel((xPt * k).toInt().coerceIn(0, b.width - 1), (yPt * k).toInt().coerceIn(0, b.height - 1))
+    }
+
+    @Test
+    fun editorExportVectorsNotesAndPages() = runBlocking {
+        val imgs = (1..2).map { i -> Uri.fromFile(TestUtil.saveJpeg(TestUtil.page("محرر Editor", Color.rgb(46, 125, 50), n = i), File(dir, "ed$i.jpg"))) }
+        val src = File(dir, "editor_src.pdf")
+        PdfOps.imagesToPdf(ctx, imgs, src, PageFit.IMAGE, noop)
+        val ses = PdfSession.open(src)
+        val sizes = ses.allSizes()
+        ses.closeNow()
+        val W = sizes[0][0].toFloat()
+        val H = sizes[0][1].toFloat()
+        val epages = listOf(EPage(1, 0, 0, W, H), EPage(2, 1, 90, W, H), EPage(3, 0, 0, W, H), EPage(4, -1, 0, W, H))
+        fun item(id: Long, t: ItemType, x: Float, y: Float, w: Float, h: Float) = EItem(id, 1, t, x, y, w, h)
+        var text = item(10, ItemType.TEXT, 60f, 300f, 0f, 0f).copy(text = "مرحبا Naru ١٢٣", font = "ruqaa", size = 26f, color = Color.rgb(20, 60, 200))
+        text = text.copy(w = TextLayouts.naturalWidth(text))
+        text = text.copy(h = TextLayouts.contentHeight(text))
+        val headerGapY = H * 0.115f
+        val items = listOf(
+            text,
+            item(11, ItemType.SHAPE, 100f, 330f + 60f, 200f, 120f).copy(color = Color.rgb(220, 20, 20), stroke = 4f, shape = ShapeKind.RECT),
+            item(12, ItemType.SHAPE, 350f, 380f, 150f, 150f).copy(color = Color.rgb(20, 150, 40), stroke = 3f, fill = 0x5514A028, shape = ShapeKind.ELLIPSE),
+            item(13, ItemType.SHAPE, 60f, 600f, 300f, -50f).copy(color = Color.BLACK, stroke = 3f, shape = ShapeKind.ARROW),
+            item(14, ItemType.PEN, 380f, 560f, 120f, 50f).copy(color = Color.rgb(30, 136, 229), stroke = 2.5f, strokes = listOf(floatArrayOf(0f, 1f, 0.25f, 0f, 0.5f, 1f, 0.75f, 0f, 1f, 1f))),
+            item(15, ItemType.MARK, 40f, headerGapY - 7f, 400f, 14f).copy(color = Color.rgb(255, 230, 0), comment = "سطر مهم"),
+            item(16, ItemType.WHITEOUT, 200f, 160f, 220f, 60f).copy(fill = Color.WHITE),
+            item(17, ItemType.NOTE, 520f, 120f, 0f, 0f).copy(color = Color.rgb(242, 169, 0), comment = "تعليق للاختبار", author = "Omar"),
+            item(18, ItemType.SIGN, 380f, 700f, 160f, 60f).copy(color = Color.rgb(20, 40, 120), stroke = 2f, strokes = listOf(floatArrayOf(0f, 0.8f, 0.2f, 0.1f, 0.4f, 0.9f, 0.6f, 0.2f, 1f, 0.5f))),
+            item(19, ItemType.IMAGE, 480f, 160f, 60f, 60f).copy(bitmap = Bitmap.createBitmap(60, 60, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(200, 0, 200)) }),
+            item(20, ItemType.SHAPE, 100f, 330f + 60f, 30f, 30f).copy(page = 3, color = Color.rgb(220, 20, 20), stroke = 3f, shape = ShapeKind.CHECK),
+        )
+        val out = File(dir, "editor_out.pdf")
+        com.naru.scanner.pdf.PdfEditor.apply(src, out, EDoc(epages, items))
+        assertEquals(4, pages(out))
+        PdfOps.open(out).use { d ->
+            assertEquals(0, d.getPage(0).rotation)
+            assertEquals(90, d.getPage(1).rotation)
+            assertEquals(0, d.getPage(2).rotation)
+        }
+        val notes = com.naru.scanner.pdf.PdfEditor.readNotes(out)
+        log("notes: " + notes.joinToString { "${it.page}:${it.text}@(%.0f,%.0f)".format(it.x, it.y) })
+        assertEquals(2, notes.size)
+        assertTrue(notes.any { it.text == "تعليق للاختبار" && it.author == "Omar" && kotlin.math.abs(it.x - 520f) < 2f && kotlin.math.abs(it.y - 120f) < 2f })
+        assertTrue(notes.any { it.text == "سطر مهم" })
+
+        val s2 = PdfSession.open(out)
+        try {
+            val b = s2.render(0, 1200)!!
+            TestUtil.shot(ctx, "e_editor_page1", b)
+            fun rgb(c: Int) = "(${Color.red(c)},${Color.green(c)},${Color.blue(c)})"
+            val white = px(b, 310f, 190f, W)
+            log("whiteout " + rgb(white))
+            assertTrue("whiteout not white", Color.red(white) > 240 && Color.green(white) > 240 && Color.blue(white) > 240)
+            val rect = px(b, 101.5f, 450f, W)
+            log("rect " + rgb(rect))
+            assertTrue("rect stroke not red", Color.red(rect) > 170 && Color.green(rect) < 90)
+            val hl = px(b, 240f, headerGapY - 3f, W)
+            log("highlight " + rgb(hl))
+            assertTrue("highlight not yellow", Color.red(hl) > 200 && Color.green(hl) > 190 && Color.blue(hl) < 170)
+            val img = px(b, 510f, 190f, W)
+            log("image " + rgb(img))
+            assertTrue("image missing", Color.red(img) > 150 && Color.blue(img) > 150 && Color.green(img) < 80)
+            // النص: لازم يبقى فيه بكسلات زرقا جوه صندوق النص
+            var blue = 0
+            val k = b.width / W
+            for (yy in (text.y * k).toInt() until ((text.y + text.h) * k).toInt()) for (xx in (text.x * k).toInt() until ((text.x + text.w) * k).toInt()) {
+                val c = b.getPixel(xx.coerceIn(0, b.width - 1), yy.coerceIn(0, b.height - 1))
+                if (Color.blue(c) > 150 && Color.red(c) < 110) blue++
+            }
+            log("text blue pixels $blue")
+            assertTrue("text not rendered", blue > 150)
+            log("note pixel " + rgb(px(b, 520f, 120f, W)))
+            val r1 = s2.render(1, 900)!!
+            TestUtil.shot(ctx, "e_editor_page2_rot", r1)
+            assertTrue("rotated page should be landscape", r1.width > r1.height)
+            val blank = s2.render(3, 400)!!
+            val bc = blank.getPixel(200, blank.height / 2)
+            assertTrue("blank page not white", Color.red(bc) > 245)
+            TestUtil.shot(ctx, "e_editor_page3_dup", s2.render(2, 900)!!)
+        } finally {
+            s2.closeNow()
+        }
+
+        // تعديل وحذف التعليقات
+        val n0 = notes.first { it.text == "تعليق للاختبار" }
+        val f2 = File(dir, "notes2.pdf")
+        com.naru.scanner.pdf.PdfEditor.editNote(out, f2, n0.page, n0.index, "اتعدل")
+        assertTrue(com.naru.scanner.pdf.PdfEditor.readNotes(f2).any { it.text == "اتعدل" })
+        val n1 = com.naru.scanner.pdf.PdfEditor.readNotes(f2).first { it.text == "اتعدل" }
+        com.naru.scanner.pdf.PdfEditor.editNote(f2, f2, n1.page, n1.index, null)
+        assertEquals(1, com.naru.scanner.pdf.PdfEditor.readNotes(f2).size)
+
+        // فتحه تاني في المحرر وحفظه: التعليقات مابتتكررش
+        val again = File(dir, "again.pdf")
+        val back = com.naru.scanner.pdf.PdfEditor.readNotes(f2)
+        val sz = PdfSession.open(f2).let { val x = it.allSizes(); it.closeNow(); x }
+        val pg2 = sz.mapIndexed { i, z -> EPage(i + 1L, i, 0, z[0].toFloat(), z[1].toFloat()) }
+        val it2 = back.map { n -> EItem(100L + n.index, n.page + 1L, ItemType.NOTE, n.x, n.y, color = n.color, comment = n.text) }
+        com.naru.scanner.pdf.PdfEditor.apply(f2, again, EDoc(pg2, it2))
+        assertEquals(1, com.naru.scanner.pdf.PdfEditor.readNotes(again).size)
+        log("editor export OK")
+    }
+
 }
 
 private object BitmapFactoryCompat {

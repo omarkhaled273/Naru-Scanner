@@ -94,9 +94,17 @@ object ScanSession {
         return withContext(Dispatchers.Default) {
             cpu.withLock {
                 previews.get(key) ?: run {
-                    val src = ScanProcessor.decode(ctx, page.file, maxSide) ?: return@run null
-                    val warped = ScanProcessor.warp(src, page.quad)
+                    // الورقة بتبقى جزء من الصورة، فبنفك أكبر شوية عشان الصفحة نفسها تطلع بالدقة المطلوبة
+                    val src = ScanProcessor.decode(ctx, page.file, (maxSide * 1.35f).toInt().coerceAtMost(4200)) ?: return@run null
+                    var warped = ScanProcessor.warp(src, page.quad)
                     src.recycle()
+                    val big = maxOf(warped.width, warped.height)
+                    if (big > maxSide) {
+                        val f = maxSide.toFloat() / big
+                        val sc = Bitmap.createScaledBitmap(warped, (warped.width * f).toInt().coerceAtLeast(1), (warped.height * f).toInt().coerceAtLeast(1), true)
+                        if (sc !== warped) warped.recycle()
+                        warped = sc
+                    }
                     val rotated = ScanProcessor.rotate(warped, page.rotation)
                     Filters.apply(rotated, filter)
                     previews.put(key, rotated)

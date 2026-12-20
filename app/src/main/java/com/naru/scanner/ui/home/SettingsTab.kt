@@ -1,5 +1,24 @@
 package com.naru.scanner.ui.home
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.sp
+import com.naru.scanner.fonts.FontRegistry
+import com.naru.scanner.fonts.FontSpec
+import com.naru.scanner.ui.common.ConfirmDialog
+import com.naru.scanner.util.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -112,6 +131,7 @@ fun SettingsTab() {
                 ToggleRow(s.autoCapture, s.autoCaptureSub, Prefs.autoCapture) { Prefs.autoCapture = it }
             }
         }
+        item { FontsCard() }
         item {
             SettingsCard(s.storage, Icons.Outlined.Folder) {
                 ToggleRow(s.saveFolder, s.saveFolderSub, Prefs.saveToFolder) {
@@ -132,6 +152,64 @@ fun SettingsTab() {
                 )
             }
         }
+    }
+}
+
+/** الخطوط: المدمجة + إضافة خطوط من الموبايل للنص والتوقيع. */
+@Composable
+private fun FontsCard() {
+    val ctx = LocalContext.current
+    val s = LocalStr.current
+    val scope = rememberCoroutineScope()
+    var toDelete by remember { mutableStateOf<FontSpec?>(null) }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val f = withContext(Dispatchers.IO) { runCatching { FontRegistry.import(ctx, uri) }.getOrNull() }
+            ctx.toast(if (f == null) s.badFont else s.fontAdded)
+        }
+    }
+    SettingsCard(s.fonts, Icons.Outlined.TextFields) {
+        Text(s.fontsHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(FontRegistry.bundled, key = { it.id }) { f ->
+                Column(
+                    Modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(if (f.arabic) "أبجد" else "Abc", fontFamily = FontRegistry.family(f.id), fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(f.label(s.ar), style = MaterialTheme.typography.labelSmall, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (FontRegistry.userFonts.isNotEmpty()) {
+            Text(s.moreFonts, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FontRegistry.userFonts.forEach { f ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .padding(start = 14.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s.fontSample, fontFamily = FontRegistry.family(f.id), fontSize = 20.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
+                        Text(f.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { toDelete = f }) { Icon(Icons.Outlined.Delete, s.delete, tint = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+        OutlinedButton(onClick = {
+            importer.launch(arrayOf("font/ttf", "font/otf", "font/*", "application/x-font-ttf", "application/x-font-otf", "application/font-sfnt", "application/octet-stream"))
+        }) {
+            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+            HGap(6)
+            Text(s.addFont)
+        }
+    }
+    toDelete?.let { f ->
+        ConfirmDialog(
+            title = s.deleteFont, text = f.name, confirm = s.delete, destructive = true,
+            onConfirm = { FontRegistry.delete(f); toDelete = null }, onDismiss = { toDelete = null },
+        )
     }
 }
 

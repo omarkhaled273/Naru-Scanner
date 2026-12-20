@@ -10,5 +10,6 @@ class NaruApp : Application() {
         // لازم قبل أي استخدام لـ PdfBox (الخطوط والموارد)
         PDFBoxResourceLoader.init(applicationContext)
         Prefs.init(applicationContext)
+        com.naru.scanner.fonts.FontRegistry.init(applicationContext)
     }
 }

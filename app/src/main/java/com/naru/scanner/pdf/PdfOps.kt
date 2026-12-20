@@ -61,7 +61,7 @@ enum class CompressLevel(val maxDim: Int, val quality: Int) {
 }
 
 /** مقاس الصفحة زي ما بتتعرض (بعد اللف) + تحويل من إحداثيات العرض لإحداثيات الـ PDF. */
-private class PageGeom(val matrix: Matrix, val width: Float, val height: Float)
+internal class PageGeom(val matrix: Matrix, val width: Float, val height: Float)
 
 object PdfOps {
 
@@ -101,7 +101,7 @@ object PdfOps {
 
     fun pageCount(file: File, password: String? = null): Int = open(file, password).use { it.numberOfPages }
 
-    private fun PDDocument.saveTo(out: File) {
+    internal fun PDDocument.saveTo(out: File) {
         out.parentFile?.mkdirs()
         val tmp = File(out.parentFile, out.name + "." + System.nanoTime() + ".tmp")
         try {
@@ -112,7 +112,7 @@ object PdfOps {
         }
     }
 
-    private fun geom(page: PDPage): PageGeom {
+    internal fun geom(page: PDPage): PageGeom {
         val box: PDRectangle = page.cropBox
         val x0 = box.lowerLeftX
         val y0 = box.lowerLeftY
@@ -188,7 +188,7 @@ object PdfOps {
 
     // ───────────────────────── ترتيب / حذف / لف / استخراج صفحات ─────────────────────────
 
-    private fun materialize(p: PDPage) {
+    internal fun materialize(p: PDPage) {
         // الخصائص الموروثة من شجرة الصفحات لازم تتثبت على الصفحة قبل ما نغيّر مكانها
         val mb = p.mediaBox
         val cb = p.cropBox
