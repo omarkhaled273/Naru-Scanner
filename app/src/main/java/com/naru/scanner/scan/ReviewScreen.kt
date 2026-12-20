@@ -8,6 +8,23 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ViewModule
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import com.naru.scanner.ui.common.TextInputDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,12 +123,19 @@ fun ReviewScreen(nav: NavHostController) {
     var saving by remember { mutableStateOf<Float?>(null) }
     var askDiscard by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    // لو فيه أكتر من صفحة بنبدأ بعرض كل الصفحات (ترتيب + اسم الملف) زي CamScanner
+    var grid by rememberSaveable { mutableStateOf(pages.size > 1) }
 
+    LaunchedEffect(Unit) {
+        if (ScanSession.docName.isBlank()) ScanSession.docName = s.scanName + " " + prettyStamp()
+    }
     LaunchedEffect(pages.size) {
         if (pages.isEmpty() && !finished) nav.popBackStack()
         else if (pager.currentPage >= pages.size) pager.scrollToPage(pages.size - 1)
     }
     val current = pages.getOrNull(pager.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
+    val name = ScanSession.docName.ifBlank { s.scanName + " " + prettyStamp() }
 
     fun finishTo(route: String) {
         finished = true
@@ -122,7 +146,7 @@ fun ReviewScreen(nav: NavHostController) {
     fun savePdf() {
         saving = 0f
         scope.launch(Dispatchers.Main) {
-            val r = runCatching { ScanSession.savePdf(ctx, s.scanName + " " + prettyStamp()) { saving = it } }
+            val r = runCatching { ScanSession.savePdf(ctx, name) { saving = it } }
             saving = null
             r.onSuccess { finishTo(Routes.viewer(it)) }.onFailure { ctx.toast(s.problemWith(it.message ?: "")) }
         }
@@ -131,11 +155,10 @@ fun ReviewScreen(nav: NavHostController) {
     fun saveImages() {
         saving = 0f
         scope.launch(Dispatchers.Main) {
-            val folder = s.scanName + " " + prettyStamp()
-            val r = runCatching { ScanSession.saveImages(ctx, folder) { saving = it } }
+            val r = runCatching { ScanSession.saveImages(ctx, name) { saving = it } }
             saving = null
             r.onSuccess {
-                ctx.toast(s.imagesSaved(it, MediaSaver.displayPath(folder)))
+                ctx.toast(s.imagesSaved(it, MediaSaver.displayPath(name)))
                 finished = true
                 nav.popBackStack(Routes.HOME, inclusive = false)
                 ScanSession.clear(ctx)
@@ -143,19 +166,23 @@ fun ReviewScreen(nav: NavHostController) {
         }
     }
 
-    BackHandler { nav.popBackStack() }
+    BackHandler { if (!grid && pages.size > 1) grid = true else nav.popBackStack() }
 
     Scaffold(
         topBar = {
             NaruTopBar(
-                title = s.review,
+                title = name,
                 subtitle = s.scanPages(pages.size),
-                onBack = { nav.popBackStack() },
+                onBack = { if (!grid && pages.size > 1) grid = true else nav.popBackStack() },
+                onTitleClick = { renaming = true },
             ) {
+                if (!grid && pages.size > 1) {
+                    IconButton(onClick = { grid = true }) { Icon(Icons.Outlined.ViewModule, s.allPages) }
+                }
                 Button(
                     onClick = { savePdf() },
                     enabled = pages.isNotEmpty() && saving == null,
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
                     modifier = Modifier.padding(end = 8.dp),
                 ) {
                     Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(18.dp))
@@ -166,58 +193,79 @@ fun ReviewScreen(nav: NavHostController) {
         },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
-                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 10.dp, bottom = 6.dp)) {
-                    if (current != null) FilterStrip(current, applyAll)
+                if (grid) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(s.applyAll, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                        Switch(checked = applyAll, onCheckedChange = { applyAll = it })
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        ReviewAction(s.crop, Icons.Outlined.Crop) { current?.let { nav.navigate("crop/${it.id}") } }
-                        ReviewAction(s.rotate, Icons.Outlined.RotateRight) {
-                            current?.let { it.rotation = (it.rotation + 90) % 360; it.version++ }
-                        }
-                        ReviewAction(s.retake, Icons.Outlined.Replay) {
-                            current?.let { ScanSession.retakeId = it.id; nav.popBackStack() }
-                        }
                         ReviewAction(s.addPage, Icons.Outlined.AddAPhoto) { ScanSession.retakeId = null; nav.popBackStack() }
                         ReviewAction(s.saveImages, Icons.Outlined.Collections) { saveImages() }
-                        ReviewAction(s.delete, Icons.Outlined.Delete, MaterialTheme.colorScheme.error) {
-                            current?.let { p -> pages.remove(p) }
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            s.arrangeHint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(2f), maxLines = 3,
+                        )
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp, bottom = 4.dp)) {
+                        if (current != null) FilterStrip(current, applyAll)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(s.applyAll, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                            Switch(checked = applyAll, onCheckedChange = { applyAll = it }, modifier = Modifier.scale(0.8f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            ReviewAction(s.crop, Icons.Outlined.Crop) { current?.let { nav.navigate("crop/${it.id}") } }
+                            ReviewAction(s.rotate, Icons.Outlined.RotateRight) {
+                                current?.let { it.rotation = (it.rotation + 90) % 360; it.version++ }
+                            }
+                            ReviewAction(s.retake, Icons.Outlined.Replay) {
+                                current?.let { ScanSession.retakeId = it.id; nav.popBackStack() }
+                            }
+                            ReviewAction(s.addPage, Icons.Outlined.AddAPhoto) { ScanSession.retakeId = null; nav.popBackStack() }
+                            ReviewAction(s.saveImages, Icons.Outlined.Collections) { saveImages() }
+                            ReviewAction(s.delete, Icons.Outlined.Delete, MaterialTheme.colorScheme.error) {
+                                current?.let { p -> pages.remove(p) }
+                            }
                         }
                     }
                 }
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-            HorizontalPager(
-                state = pager,
-                contentPadding = PaddingValues(horizontal = 36.dp, vertical = 18.dp),
-                pageSpacing = 16.dp,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                key = { i -> pages.getOrNull(i)?.id ?: i },
-            ) { i ->
-                val p = pages.getOrNull(i)
-                if (p != null) PagePreview(p, i + 1)
-            }
-            // نقط الصفحات
-            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.Center) {
-                val n = pages.size
-                if (n in 2..20) repeat(n) { i ->
-                    val sel = i == pager.currentPage
-                    val w by animateDpAsState(if (sel) 18.dp else 6.dp, label = "dot")
-                    val c by animateColorAsState(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, label = "dotc")
-                    Box(Modifier.padding(horizontal = 3.dp).size(w, 6.dp).clip(CircleShape).background(c))
+        Box(Modifier.padding(pad).fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+            if (grid) {
+                PagesGrid(
+                    pages = pages,
+                    onOpen = { i -> grid = false; scope.launch { pager.scrollToPage(i) } },
+                    onAdd = { ScanSession.retakeId = null; nav.popBackStack() },
+                    onDelete = { p -> pages.remove(p) },
+                )
+            } else {
+                HorizontalPager(
+                    state = pager,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    pageSpacing = 10.dp,
+                    modifier = Modifier.fillMaxSize(),
+                    key = { i -> pages.getOrNull(i)?.id ?: i },
+                ) { i ->
+                    val p = pages.getOrNull(i)
+                    if (p != null) PagePreview(p, i + 1, pages.size)
                 }
             }
         }
     }
 
     saving?.let { ProgressDialog(s.processing, it, "${(it * 100).toInt()}%") }
+    if (renaming) {
+        TextInputDialog(
+            title = s.fileName, initial = name, label = s.fileName,
+            onConfirm = { v -> renaming = false; if (v.isNotBlank()) ScanSession.docName = v.trim() },
+            onDismiss = { renaming = false },
+        )
+    }
     if (askDiscard) {
         ConfirmDialog(
             title = s.discardScanTitle, text = s.discardScanBody, confirm = s.discard, destructive = true,
@@ -227,8 +275,138 @@ fun ReviewScreen(nav: NavHostController) {
     }
 }
 
+/** كل الصفحات في شبكة: اضغط عشان تفتح، واضغط مطوّل واسحب عشان ترتّب. */
 @Composable
-private fun PagePreview(p: ScanPage, n: Int) {
+private fun PagesGrid(
+    pages: androidx.compose.runtime.snapshots.SnapshotStateList<ScanPage>,
+    onOpen: (Int) -> Unit,
+    onAdd: () -> Unit,
+    onDelete: (ScanPage) -> Unit,
+) {
+    val s = LocalStr.current
+    val state = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    var dragId by remember { mutableStateOf<Long?>(null) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    var grab by remember { mutableStateOf(Offset.Zero) }
+    val edge = with(LocalDensity.current) { 64.dp.toPx() }
+
+    fun itemAt(p: Offset) = state.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+        info.key is Long && p.x >= info.offset.x && p.x <= info.offset.x + info.size.width &&
+            p.y >= info.offset.y && p.y <= info.offset.y + info.size.height
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(104.dp),
+        state = state,
+        contentPadding = PaddingValues(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("pagesGrid")
+            .pointerInput(Unit) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { pos ->
+                        val hit = itemAt(pos)
+                        if (hit != null) {
+                            dragId = hit.key as Long
+                            finger = pos
+                            grab = pos - Offset(hit.offset.x.toFloat(), hit.offset.y.toFloat())
+                        }
+                    },
+                    onDrag = { ch, amount ->
+                        val id = dragId ?: return@detectDragGesturesAfterLongPress
+                        ch.consume()
+                        finger += amount
+                        val target = itemAt(finger)
+                        if (target != null && target.key != id) {
+                            val from = pages.indexOfFirst { it.id == id }
+                            val to = pages.indexOfFirst { it.id == target.key }
+                            if (from >= 0 && to >= 0) pages.add(to, pages.removeAt(from))
+                        }
+                        val h = state.layoutInfo.viewportSize.height
+                        if (finger.y < edge) scope.launch { state.scrollBy(-18f) }
+                        else if (finger.y > h - edge) scope.launch { state.scrollBy(18f) }
+                    },
+                    onDragEnd = { dragId = null },
+                    onDragCancel = { dragId = null },
+                )
+            },
+    ) {
+        itemsIndexed(pages, key = { _, p -> p.id }) { i, p ->
+            val dragging = p.id == dragId
+            Box(
+                Modifier
+                    .zIndex(if (dragging) 1f else 0f)
+                    .then(if (dragging) Modifier else Modifier.animateItemPlacement())
+                    .graphicsLayer {
+                        if (dragging) {
+                            val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == p.id }
+                            if (info != null) {
+                                translationX = finger.x - grab.x - info.offset.x
+                                translationY = finger.y - grab.y - info.offset.y
+                            }
+                            scaleX = 1.07f
+                            scaleY = 1.07f
+                            alpha = 0.92f
+                        }
+                    },
+            ) {
+                PageCell(p, i + 1, dragging, onClick = { onOpen(i) }, onDelete = { onDelete(p) })
+            }
+        }
+        item(key = "add") {
+            Column(
+                Modifier
+                    .aspectRatio(0.72f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(2.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                    .clickable(onClick = onAdd),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Outlined.AddAPhoto, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                Text(s.addPage, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageCell(p: ScanPage, n: Int, dragging: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
+    val ctx = LocalContext.current
+    val s = LocalStr.current
+    val thumb by produceState<Bitmap?>(null, p.key()) { value = ScanSession.preview(ctx, p, 360) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.72f)
+                .shadow(if (dragging) 16.dp else 4.dp, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White)
+                .border(if (dragging) 2.5.dp else 0.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            val t = thumb
+            if (t != null) Image(t.asImageBitmap(), null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High)
+            else CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onDelete),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Close, s.delete, Modifier.size(16.dp), tint = Color.White) }
+        }
+        Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(50), modifier = Modifier.padding(top = 6.dp)) {
+            Text("$n", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 1.dp))
+        }
+    }
+}
+
+@Composable
+private fun PagePreview(p: ScanPage, n: Int, total: Int) {
     val ctx = LocalContext.current
     val zoom = remember(p.id) { ZoomState() }
     val bmp by produceState<Bitmap?>(null, p.key()) {
@@ -263,7 +441,7 @@ private fun PagePreview(p: ScanPage, n: Int) {
             color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(50),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
         ) {
-            Text("$n", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
+            Text("$n / $total", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
         }
     }
 }

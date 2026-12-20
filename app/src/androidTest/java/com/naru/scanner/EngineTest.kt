@@ -464,6 +464,47 @@ class EngineTest {
         log("editor export OK")
     }
 
+
+    /** ورقة A4 متصورة بموبايل مايل: لازم النسبة تطلع A4 مش ممطوطة. */
+    @Test
+    fun perspectiveAspectIsReal() {
+        val W = 3000
+        val H = 4000
+        fun project(tiltDeg: Double, yawDeg: Double, fRel: Double): FloatArray {
+            val diag = kotlin.math.hypot(W.toDouble(), H.toDouble())
+            val f = fRel * diag
+            val t = Math.toRadians(tiltDeg)
+            val y = Math.toRadians(yawDeg)
+            val pts = listOf(doubleArrayOf(-0.105, -0.1485), doubleArrayOf(0.105, -0.1485), doubleArrayOf(0.105, 0.1485), doubleArrayOf(-0.105, 0.1485))
+            val out = FloatArray(8)
+            pts.forEachIndexed { i, p ->
+                // دوران حوالين x (ميل) ثم y
+                val x1 = p[0]
+                val y1 = p[1] * kotlin.math.cos(t)
+                val z1 = p[1] * kotlin.math.sin(t)
+                val x2 = x1 * kotlin.math.cos(y) + z1 * kotlin.math.sin(y)
+                val z2 = -x1 * kotlin.math.sin(y) + z1 * kotlin.math.cos(y) + 0.42 * fRel / 0.6
+                out[i * 2] = ((f * x2 / z2 + W / 2.0) / W).toFloat()
+                out[i * 2 + 1] = ((f * y1 / z2 + H / 2.0) / H).toFloat()
+            }
+            return out
+        }
+        for ((tilt, yaw) in listOf(0.0 to 0.0, 25.0 to 0.0, 35.0 to 10.0, 15.0 to 25.0)) {
+            val c = project(tilt, yaw, 0.6)
+            val q = com.naru.scanner.scan.Quad(
+                android.graphics.PointF(c[0], c[1]), android.graphics.PointF(c[2], c[3]),
+                android.graphics.PointF(c[4], c[5]), android.graphics.PointF(c[6], c[7]),
+            )
+            val known = com.naru.scanner.scan.ScanProcessor.pageAspect(q, W, H, 0.6f)
+            val guessed = com.naru.scanner.scan.ScanProcessor.pageAspect(q, W, H, 0f)
+            val sideW = kotlin.math.max(kotlin.math.hypot((c[2] - c[0]) * W, (c[3] - c[1]) * H), kotlin.math.hypot((c[4] - c[6]) * W, (c[5] - c[7]) * H))
+            val sideH = kotlin.math.max(kotlin.math.hypot((c[6] - c[0]) * W, (c[7] - c[1]) * H), kotlin.math.hypot((c[4] - c[2]) * W, (c[5] - c[3]) * H))
+            log("tilt $tilt yaw $yaw naive %.3f known %.3f guessed %.3f".format(sideW / sideH, known, guessed))
+            assertEquals(0.7071f, known, 0.01f)
+            assertEquals(0.7071f, guessed, 0.03f)
+        }
+    }
+
 }
 
 private object BitmapFactoryCompat {

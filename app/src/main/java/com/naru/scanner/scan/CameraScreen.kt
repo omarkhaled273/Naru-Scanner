@@ -113,6 +113,18 @@ private fun rotateQuad(q: Quad, deg: Int): Quad {
     return Quad.ordered(q.points.map { r(it) })
 }
 
+/** البعد البؤري للعدسة ÷ قطر الحساس (عشان نحسب نسبة الورقة الحقيقية). */
+@androidx.annotation.OptIn(markerClass = [androidx.camera.camera2.interop.ExperimentalCamera2Interop::class])
+private fun lensFocal(cam: Camera): Float = runCatching {
+    val info = androidx.camera.camera2.interop.Camera2CameraInfo.from(cam.cameraInfo)
+    val fl = info.getCameraCharacteristic(android.hardware.camera2.CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+    val size = info.getCameraCharacteristic(android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+    if (fl <= 0f || size == null) 0f else {
+        val r = fl / kotlin.math.hypot(size.width, size.height)
+        if (r in 0.3f..3f) r else 0f
+    }
+}.getOrDefault(0f)
+
 private fun blend(a: Quad, b: Quad, t: Float): Quad {
     fun m(p: PointF, q: PointF) = PointF(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t)
     return Quad(m(a.tl, b.tl), m(a.tr, b.tr), m(a.br, b.br), m(a.bl, b.bl))
@@ -203,6 +215,7 @@ private fun CameraContent(nav: NavHostController) {
         busy = true
         autoProgress = 0f
         val hint = liveQuad
+        val focal = camera?.let { cam -> lensFocal(cam) * (cam.cameraInfo.zoomState.value?.zoomRatio ?: 1f) } ?: 0f
         val f = File(ScanSession.dir(ctx), "cap_" + System.currentTimeMillis() + ".jpg")
         scope.launch(Dispatchers.Main) { flash.snapTo(0.85f); flash.animateTo(0f, tween(380)) }
         capture.takePicture(
@@ -212,7 +225,7 @@ private fun CameraContent(nav: NavHostController) {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                     scope.launch(Dispatchers.Main) {
                         val wasRetake = ScanSession.retakeId != null
-                        runCatching { ScanSession.addFile(ctx, f, hint) }
+                        runCatching { ScanSession.addFile(ctx, f, hint, focal) }
                         busy = false
                         cooldownUntil = System.currentTimeMillis() + 2200
                         stableSince = 0L

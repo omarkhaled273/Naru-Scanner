@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Visibility
@@ -99,13 +100,25 @@ fun NaruTopBar(
     title: String,
     onBack: (() -> Unit)? = null,
     subtitle: String? = null,
+    onTitleClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val s = LocalStr.current
     TopAppBar(
         title = {
-            Column {
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Column(if (onTitleClick != null) Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onTitleClick).padding(horizontal = 4.dp) else Modifier) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (onTitleClick != null) {
+                        Icon(
+                            Icons.Outlined.Edit, s.rename,
+                            Modifier.padding(start = 6.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
                 if (subtitle != null) {
                     Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

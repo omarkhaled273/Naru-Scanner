@@ -45,15 +45,73 @@ object ScanProcessor {
         return c
     }
 
-    /** يقص الورقة ويفردها (perspective). */
-    fun warp(src: Bitmap, q: Quad, maxPixels: Long = 40_000_000L): Bitmap {
+    /** مقاسات ورق شائعة (عرض/طول): لو النسبة قريبة منها بنثبتها عليها. */
+    private val STANDARD = floatArrayOf(0.7071f, 0.7727f, 0.6071f)
+
+    private fun cross(a: DoubleArray, b: DoubleArray) = doubleArrayOf(
+        a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0],
+    )
+
+    private fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+    /**
+     * النسبة الحقيقية للورقة (عرض/طول) من الأركان الأربعة.
+     * لما الموبايل بيبقى مايل، أطوال الأضلاع في الصورة مش هي الحقيقية (ده اللي كان بيعمل "مط" عرضي).
+     * بنحسبها هندسياً من منظور الكاميرا (Zhang & He) باستخدام البعد البؤري الحقيقي للكاميرا لو معروف.
+     * focal = البعد البؤري ÷ قطر الصورة (0 = مش معروف).
+     */
+    fun pageAspect(q: Quad, w: Int, h: Int, focal: Float): Float {
+        val p = q.points.map { floatArrayOf(it.x * w, it.y * h) }
+        fun len(a: FloatArray, b: FloatArray) = hypot(a[0] - b[0], a[1] - b[1])
+        val naive = max(len(p[0], p[1]), len(p[3], p[2])) / max(len(p[0], p[3]), len(p[1], p[2])).coerceAtLeast(1f)
+        val u0 = w / 2.0
+        val v0 = h / 2.0
+        fun v(pt: FloatArray) = doubleArrayOf(pt[0] - u0, pt[1] - v0, 1.0)
+        val m1 = v(p[0]); val m2 = v(p[1]); val m3 = v(p[3]); val m4 = v(p[2])
+        val c14 = cross(m1, m4)
+        val d2 = dot(cross(m2, m4), m3)
+        val d3 = dot(cross(m3, m4), m2)
+        if (kotlin.math.abs(d2) < 1e-9 || kotlin.math.abs(d3) < 1e-9) return snap(naive)
+        val k2 = dot(c14, m3) / d2
+        val k3 = dot(c14, m2) / d3
+        val n2 = DoubleArray(3) { k2 * m2[it] - m1[it] }
+        val n3 = DoubleArray(3) { k3 * m3[it] - m1[it] }
+        val diag = hypot(w.toDouble(), h.toDouble())
+        val f2 = if (focal > 0f) (focal * diag) * (focal * diag) else {
+            val est = if (kotlin.math.abs(n2[2] * n3[2]) > 1e-12) -(n2[0] * n3[0] + n2[1] * n3[1]) / (n2[2] * n3[2]) else -1.0
+            if (est > 0 && sqrt(est) in (0.35 * diag)..(3.0 * diag)) est else (0.62 * diag) * (0.62 * diag)
+        }
+        val num = (n2[0] * n2[0] + n2[1] * n2[1]) / f2 + n2[2] * n2[2]
+        val den = (n3[0] * n3[0] + n3[1] * n3[1]) / f2 + n3[2] * n3[2]
+        if (num <= 0 || den <= 0) return snap(naive)
+        val r = sqrt(num / den).toFloat()
+        // لو الحساب طلع غريب أوي بنرجع للطريقة البسيطة
+        if (r.isNaN() || r < naive * 0.55f || r > naive * 1.8f) return snap(naive)
+        return snap(r)
+    }
+
+    private fun snap(r: Float): Float {
+        for (s in STANDARD) {
+            if (kotlin.math.abs(r / s - 1f) < 0.035f) return s
+            if (kotlin.math.abs(r * s - 1f) < 0.035f) return 1f / s
+        }
+        return r
+    }
+
+    /** يقص الورقة ويفردها (perspective) بنسبتها الحقيقية. */
+    fun warp(src: Bitmap, q: Quad, focal: Float = 0f, maxPixels: Long = 40_000_000L): Bitmap {
         if (q.maxDelta(Quad.FULL) < 0.002f) return src.copy(Bitmap.Config.ARGB_8888, true)
         val w = src.width.toFloat()
         val h = src.height.toFloat()
         val p = q.points.map { floatArrayOf(it.x * w, it.y * h) }
         fun d(a: FloatArray, b: FloatArray) = hypot(a[0] - b[0], a[1] - b[1])
-        var outW = max(d(p[0], p[1]), d(p[3], p[2]))
-        var outH = max(d(p[0], p[3]), d(p[1], p[2]))
+        val sideW = max(d(p[0], p[1]), d(p[3], p[2]))
+        val sideH = max(d(p[0], p[3]), d(p[1], p[2]))
+        val ratio = pageAspect(q, src.width, src.height, focal)
+        // بنحافظ على الدقة: أطول بعد بياخد طول أطول ضلع
+        var outH = sideH
+        var outW = outH * ratio
+        if (outW < sideW) { val k = sideW / outW; outW *= k; outH *= k }
         if (outW * outH > maxPixels) {
             val f = sqrt(maxPixels / (outW * outH))
             outW *= f
@@ -84,7 +142,7 @@ object ScanProcessor {
     /** الصفحة كاملة: فك → قص → لف → فلتر. */
     fun render(ctx: Context, page: ScanPage, maxSide: Int): Bitmap? {
         val src = decode(ctx, page.file, maxSide) ?: return null
-        val warped = warp(src, page.quad)
+        val warped = warp(src, page.quad, page.focal)
         src.recycle()
         val rotated = rotate(warped, page.rotation)
         Filters.apply(rotated, page.filter)
@@ -104,7 +162,7 @@ object Filters {
     fun apply(b: Bitmap, f: ScanFilter) {
         when (f) {
             ScanFilter.ORIGINAL -> Unit
-            ScanFilter.ENHANCED -> enhanced(b)
+            ScanFilter.ENHANCED -> document(b, gray = false, soft = true)
             ScanFilter.DOCUMENT -> document(b, gray = false)
             ScanFilter.GRAY -> document(b, gray = true)
             ScanFilter.BW -> blackWhite(b)
@@ -147,44 +205,10 @@ object Filters {
 
     private fun clamp255(v: Float): Int = if (v <= 0f) 0 else if (v >= 255f) 255 else (v + 0.5f).toInt()
 
-    /** محسّن: توازن أبيض (الورقة تبقى بيضا) + تمدد هادي للإضاءة + تشبّع خفيف. */
-    private fun enhanced(b: Bitmap) {
-        val (px, _) = small(b, 256)
-        val hr = IntArray(256); val hg = IntArray(256); val hb = IntArray(256)
-        for (c in px) { hr[(c shr 16) and 0xFF]++; hg[(c shr 8) and 0xFF]++; hb[c and 0xFF]++ }
-        val n = px.size
-        val gr = 242f / max(1, percentile(hr, n, 0.96))
-        val gg = 242f / max(1, percentile(hg, n, 0.96))
-        val gb = 242f / max(1, percentile(hb, n, 0.96))
-        val hl = IntArray(256)
-        for (c in px) {
-            val l = (((c shr 16) and 0xFF) * gr + ((c shr 8) and 0xFF) * gg + (c and 0xFF) * gb) / 3f
-            hl[clamp255(l)]++
-        }
-        val lo = percentile(hl, n, 0.008).toFloat().coerceAtMost(200f)
-        fun lut(gain: Float) = IntArray(256) { v ->
-            val x = ((v * gain - lo) / (250f - lo)).coerceIn(0f, 1f)
-            clamp255(x.pow(1.1f) * 255f)
-        }
-        val lr = lut(gr); val lg = lut(gg); val lb = lut(gb)
-        forEachStrip(b) { buf, _, rows ->
-            val count = rows * b.width
-            for (i in 0 until count) {
-                val c = buf[i]
-                val r = lr[(c shr 16) and 0xFF]
-                val g = lg[(c shr 8) and 0xFF]
-                val bb = lb[c and 0xFF]
-                val m = (r + g + bb) / 3f
-                buf[i] = (0xFF shl 24) or (clamp255(m + (r - m) * 1.08f) shl 16) or
-                    (clamp255(m + (g - m) * 1.08f) shl 8) or clamp255(m + (bb - m) * 1.08f)
-            }
-        }
-    }
-
     /** خريطة الخلفية (إضاءة الورقة) لكل قناة بدقة صغيرة: max ثم تنعيم. */
     private class Background(val w: Int, val h: Int, val ch: Array<FloatArray>)
 
-    private fun background(b: Bitmap, gray: Boolean): Background {
+    private fun background(b: Bitmap, gray: Boolean, shadowThr: Float = 0.6f): Background {
         val (px, size) = small(b, 200)
         val sw = size[0]
         val sh = size[1]
@@ -200,7 +224,7 @@ object Filters {
             val g = (c shr 8) and 0xFF
             val bl = c and 0xFF
             val sat = max(r, max(g, bl)) - min(r, min(g, bl))
-            sat < 40 && lums[i] > paperL * 0.68f
+            sat < 40 && lums[i] > paperL * shadowThr
         }
         val chans = Array(nch) { k ->
             FloatArray(sw * sh) { i ->
@@ -298,9 +322,18 @@ object Filters {
         clamp255(x.pow(1.45f) * 255f)
     }
 
+    /** محسّن: نفس فكرة المستند (بيشيل ضل الموبايل والإيد) بس بمنحنى هادي يحافظ على شكل الصورة الطبيعي والألوان. */
+    private val softLut = IntArray(1201) { i ->
+        val n = i / 1000f
+        val x = ((n - 0.04f) / 0.92f).coerceIn(0f, 1f)
+        clamp255(x.pow(1.2f) * 255f)
+    }
+
     /** مستند: يشيل الضل ويخلي الورقة بيضا والكلام واضح (ألوان أو رمادي). */
-    private fun document(b: Bitmap, gray: Boolean) {
-        val bg = background(b, gray)
+    private fun document(b: Bitmap, gray: Boolean, soft: Boolean = false) {
+        val bg = background(b, gray, if (soft) 0.52f else 0.6f)
+        val lutA = if (soft) softLut else docLut
+        val satK = if (soft) 1.12f else 1.2f
         val w = b.width
         val xm = XMap(w, bg.w)
         val nch = bg.ch.size
@@ -316,18 +349,18 @@ object Filters {
                     val a1 = xm.x1[x]
                     if (gray) {
                         val bgv = rows[0][a0] * (1 - f) + rows[0][a1] * f
-                        val v = docLut[((lum(c) / bgv) * 1000f).toInt().coerceIn(0, 1200)]
+                        val v = lutA[((lum(c) / bgv) * 1000f).toInt().coerceIn(0, 1200)]
                         buf[base + x] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
                     } else {
                         val br = rows[0][a0] * (1 - f) + rows[0][a1] * f
                         val bgg = rows[1][a0] * (1 - f) + rows[1][a1] * f
                         val bb = rows[2][a0] * (1 - f) + rows[2][a1] * f
-                        val r = docLut[((((c shr 16) and 0xFF) / br) * 1000f).toInt().coerceIn(0, 1200)]
-                        val g = docLut[((((c shr 8) and 0xFF) / bgg) * 1000f).toInt().coerceIn(0, 1200)]
-                        val bl = docLut[(((c and 0xFF) / bb) * 1000f).toInt().coerceIn(0, 1200)]
+                        val r = lutA[((((c shr 16) and 0xFF) / br) * 1000f).toInt().coerceIn(0, 1200)]
+                        val g = lutA[((((c shr 8) and 0xFF) / bgg) * 1000f).toInt().coerceIn(0, 1200)]
+                        val bl = lutA[(((c and 0xFF) / bb) * 1000f).toInt().coerceIn(0, 1200)]
                         val m = (r + g + bl) / 3f
-                        buf[base + x] = (0xFF shl 24) or (clamp255(m + (r - m) * 1.2f) shl 16) or
-                            (clamp255(m + (g - m) * 1.2f) shl 8) or clamp255(m + (bl - m) * 1.2f)
+                        buf[base + x] = (0xFF shl 24) or (clamp255(m + (r - m) * satK) shl 16) or
+                            (clamp255(m + (g - m) * satK) shl 8) or clamp255(m + (bl - m) * satK)
                     }
                 }
             }

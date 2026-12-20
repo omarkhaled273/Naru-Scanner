@@ -24,7 +24,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
-class ScanPage(val id: Long, val file: File, quad: Quad, val detected: Boolean) {
+/** focal = البعد البؤري ÷ قطر الصورة (0 = مش معروف) عشان نحسب نسبة الورقة الحقيقية. */
+class ScanPage(val id: Long, val file: File, quad: Quad, val detected: Boolean, val focal: Float = 0f) {
     var quad by mutableStateOf(quad)
     var rotation by mutableIntStateOf(0)
     var filter by mutableStateOf(Prefs.defaultFilter)
@@ -43,6 +44,9 @@ object ScanSession {
     /** لو المستخدم بيعيد تصوير صفحة معينة. */
     var retakeId: Long? = null
 
+    /** اسم الملف اللي هيتحفظ (المستخدم يقدر يغيّره من المراجعة). */
+    var docName by mutableStateOf("")
+
     private val cpu = Mutex()
     private val previews = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
@@ -55,19 +59,28 @@ object ScanSession {
     fun clear(ctx: Context) {
         pages.clear()
         retakeId = null
+        docName = ""
         previews.evictAll()
         dir(ctx).deleteRecursively()
     }
 
     /** يضيف صورة (من الكاميرا أو المعرض) ويكتشف حواف الورقة فيها. */
-    suspend fun addFile(ctx: Context, f: File, hint: Quad?): ScanPage = withContext(Dispatchers.Default) {
+    /** البعد البؤري من EXIF (مكافئ 35mm) للصور اللي جاية من المعرض. */
+    private fun exifFocal(f: File): Float = runCatching {
+        val e = androidx.exifinterface.media.ExifInterface(f.absolutePath)
+        val f35 = e.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, 0)
+        if (f35 in 10..300) f35 / 43.27f else 0f
+    }.getOrDefault(0f)
+
+    suspend fun addFile(ctx: Context, f: File, hint: Quad?, focal: Float = 0f): ScanPage = withContext(Dispatchers.Default) {
         val q = cpu.withLock {
             val bmp = ScanProcessor.decode(ctx, f, 1024)
             val d = bmp?.let { DocDetector.detect(it, 1024) }
             bmp?.recycle()
             d
         }
-        val page = ScanPage(nextId++, f, q ?: hint ?: Quad.inset(0.03f), detected = q != null || hint != null)
+        val fr = if (focal > 0f) focal else exifFocal(f)
+        val page = ScanPage(nextId++, f, q ?: hint ?: Quad.inset(0.03f), detected = q != null || hint != null, focal = fr)
         withContext(Dispatchers.Main) {
             val retake = retakeId?.let { id -> pages.indexOfFirst { it.id == id } } ?: -1
             if (retake >= 0) {
@@ -96,7 +109,7 @@ object ScanSession {
                 previews.get(key) ?: run {
                     // الورقة بتبقى جزء من الصورة، فبنفك أكبر شوية عشان الصفحة نفسها تطلع بالدقة المطلوبة
                     val src = ScanProcessor.decode(ctx, page.file, (maxSide * 1.35f).toInt().coerceAtMost(4200)) ?: return@run null
-                    var warped = ScanProcessor.warp(src, page.quad)
+                    var warped = ScanProcessor.warp(src, page.quad, page.focal)
                     src.recycle()
                     val big = maxOf(warped.width, warped.height)
                     if (big > maxSide) {

@@ -443,6 +443,9 @@ class Str(val ar: Boolean) {
     val deleteComment = t("حذف التعليق؟", "Delete comment?")
     val fitPage = t("حجم الصفحة", "Fit page")
     val pageLabel = t("صفحة", "Page")
+    val fileName = t("اسم الملف", "File name")
+    val arrangeHint = t("اضغط مطوّل على أي صفحة واسحبها عشان تغيّر الترتيب", "Long-press a page and drag it to reorder")
+    val allPages = t("كل الصفحات", "All pages")
 }
 
 val ArStr = Str(true)

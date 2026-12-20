@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -227,13 +228,30 @@ class UiTour {
             compose.onNodeWithContentDescription("مسح").performClick()
             shot("u11_camera")
             compose.onNodeWithText("2").performClick()
-            shot("u12_review")
+            shot("u12_review_grid")
+            // ترتيب: نسحب أول صفحة مكان التانية
+            compose.onNodeWithTag("pagesGrid").performTouchInput {
+                down(Offset(width * 0.18f, height * 0.16f))
+                advanceEventTime(900)
+                moveTo(Offset(width * 0.35f, height * 0.17f))
+                moveTo(Offset(width * 0.52f, height * 0.18f))
+                moveTo(Offset(width * 0.55f, height * 0.18f))
+                up()
+            }
+            shot("u12a_review_reordered")
+            // تغيير اسم الملف
+            compose.onAllNodes(hasText("مسح", substring = true))[0].performClick()
+            pause()
+            compose.onNode(hasSetTextAction()).performTextReplacement("فاتورة المورد")
+            tap("تم")
+            compose.onNodeWithTag("pagesGrid").performTouchInput { click(Offset(width * 0.18f, height * 0.16f)) }
+            shot("u12b_review_page")
             compose.onAllNodesWithTag("reviewPage")[0].performTouchInput {
                 pinch(Offset(width * 0.44f, height * 0.5f), Offset(width * 0.1f, height * 0.5f), Offset(width * 0.56f, height * 0.5f), Offset(width * 0.9f, height * 0.5f), 600)
             }
             pause()
             compose.onAllNodesWithTag("reviewPage")[0].performTouchInput { swipe(Offset(width * 0.3f, height * 0.3f), Offset(width * 0.7f, height * 0.8f), 400) }
-            shot("u12b_review_zoom")
+            shot("u12c_review_zoom")
             compose.onAllNodesWithTag("reviewPage")[0].performTouchInput { doubleClick(center) }
             pause()
             tap("مستند")
@@ -245,6 +263,7 @@ class UiTour {
             compose.onNodeWithText("حفظ PDF").performClick()
             pause(9000)
             shot("u15_scan_saved")
+            compose.onAllNodesWithText("فاتورة المورد")[0].assertExists()
             back()
 
             // الأدوات

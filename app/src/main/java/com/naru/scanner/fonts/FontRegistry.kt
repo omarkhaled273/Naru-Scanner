@@ -35,6 +35,8 @@ object FontRegistry {
 
     val bundled = listOf(
         FontSpec(DEFAULT, "Naru Sans", "نارو سانس", res = R.font.plex_regular),
+        FontSpec("cairo", "Cairo", "Cairo", res = R.font.cairo_family),
+        FontSpec("almarai", "Almarai", "Almarai", res = R.font.almarai_family),
         FontSpec("amiri", "Amiri (Naskh)", "أميري (نسخ)", res = R.font.amiri),
         FontSpec("ruqaa", "Aref Ruqaa", "رقعة", res = R.font.aref_ruqaa, script = true),
         FontSpec("kufi", "Reem Kufi", "كوفي", res = R.font.reem_kufi),
