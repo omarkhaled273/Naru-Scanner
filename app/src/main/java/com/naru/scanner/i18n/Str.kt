@@ -61,7 +61,7 @@ class Str(val ar: Boolean) {
     val cantImport = t("مقدرتش أستورد الملف", "Couldn't import the file")
     val greetMorning = t("صباح الخير", "Good morning")
     val greetEvening = t("مساء الخير", "Good evening")
-    val heroTitle = t("حوّل أي ورقة لـ PDF بجودة عالية", "Turn any paper into a crisp PDF")
+    val heroTitle = t("حوّل أي ورقة إلى PDF بجودة عالية", "Turn any paper into a crisp PDF")
     val heroBody = t("مسح ذكي، أدوات PDF كاملة، وكله على موبايلك.", "Smart scanning and a full PDF toolkit, right on your phone.")
     val quickActions = t("اختصارات", "Quick actions")
     val recent = t("الأخيرة", "Recent")

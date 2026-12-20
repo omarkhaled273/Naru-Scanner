@@ -87,6 +87,10 @@ fun formatDate(ms: Long): String =
 
 fun timestamp(): String = SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.US).format(Date())
 
+/** تاريخ مقروء لأسماء الملفات (بيتعرض صح في العربي والإنجليزي). */
+fun prettyStamp(): String =
+    SimpleDateFormat("d MMMM yyyy HH.mm", if (Prefs.isArabic) arabicLatinDigits else Locale.ENGLISH).format(Date())
+
 /** يحوّل الأرقام الهندية (٠١٢...) والفارسية لأرقام إنجليزي. */
 fun normalizeDigits(s: String): String = buildString(s.length) {
     for (ch in s) {

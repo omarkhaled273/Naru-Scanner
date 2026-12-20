@@ -200,7 +200,7 @@ object Filters {
             val g = (c shr 8) and 0xFF
             val bl = c and 0xFF
             val sat = max(r, max(g, bl)) - min(r, min(g, bl))
-            sat < 40 && lums[i] > paperL * 0.5f
+            sat < 40 && lums[i] > paperL * 0.68f
         }
         val chans = Array(nch) { k ->
             FloatArray(sw * sh) { i ->

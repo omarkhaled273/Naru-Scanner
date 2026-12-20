@@ -77,7 +77,7 @@ import com.naru.scanner.ui.common.ConfirmDialog
 import com.naru.scanner.ui.common.NaruTopBar
 import com.naru.scanner.ui.common.ProgressDialog
 import com.naru.scanner.util.MediaSaver
-import com.naru.scanner.util.timestamp
+import com.naru.scanner.util.prettyStamp
 import com.naru.scanner.util.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -100,22 +100,24 @@ fun ReviewScreen(nav: NavHostController) {
     var applyAll by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf<Float?>(null) }
     var askDiscard by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
 
     LaunchedEffect(pages.size) {
-        if (pages.isEmpty()) nav.popBackStack()
+        if (pages.isEmpty() && !finished) nav.popBackStack()
         else if (pager.currentPage >= pages.size) pager.scrollToPage(pages.size - 1)
     }
     val current = pages.getOrNull(pager.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
 
     fun finishTo(route: String) {
-        ScanSession.clear(ctx)
+        finished = true
         nav.navigate(route) { popUpTo(Routes.HOME) }
+        ScanSession.clear(ctx)
     }
 
     fun savePdf() {
         saving = 0f
         scope.launch(Dispatchers.Main) {
-            val r = runCatching { ScanSession.savePdf(ctx, s.scanName + " " + timestamp()) { saving = it } }
+            val r = runCatching { ScanSession.savePdf(ctx, s.scanName + " " + prettyStamp()) { saving = it } }
             saving = null
             r.onSuccess { finishTo(Routes.viewer(it)) }.onFailure { ctx.toast(s.problemWith(it.message ?: "")) }
         }
@@ -124,13 +126,14 @@ fun ReviewScreen(nav: NavHostController) {
     fun saveImages() {
         saving = 0f
         scope.launch(Dispatchers.Main) {
-            val folder = s.scanName + " " + timestamp()
+            val folder = s.scanName + " " + prettyStamp()
             val r = runCatching { ScanSession.saveImages(ctx, folder) { saving = it } }
             saving = null
             r.onSuccess {
                 ctx.toast(s.imagesSaved(it, MediaSaver.displayPath(folder)))
-                ScanSession.clear(ctx)
+                finished = true
                 nav.popBackStack(Routes.HOME, inclusive = false)
+                ScanSession.clear(ctx)
             }.onFailure { ctx.toast(s.problemWith(it.message ?: "")) }
         }
     }
@@ -213,7 +216,7 @@ fun ReviewScreen(nav: NavHostController) {
     if (askDiscard) {
         ConfirmDialog(
             title = s.discardScanTitle, text = s.discardScanBody, confirm = s.discard, destructive = true,
-            onConfirm = { askDiscard = false; ScanSession.clear(ctx); nav.popBackStack(Routes.HOME, false) },
+            onConfirm = { askDiscard = false; finished = true; nav.popBackStack(Routes.HOME, false); ScanSession.clear(ctx) },
             onDismiss = { askDiscard = false },
         )
     }

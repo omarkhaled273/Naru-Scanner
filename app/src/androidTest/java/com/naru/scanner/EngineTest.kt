@@ -276,6 +276,33 @@ class EngineTest {
         pdf.delete()
         com.naru.scanner.scan.ScanSession.clear(ctx)
     }
+
+    @Test
+    fun publicFolderMirror() = runBlocking {
+        if (android.os.Build.VERSION.SDK_INT < 29) return@runBlocking
+        com.naru.scanner.settings.Prefs.saveToFolder = true
+        val img = TestUtil.saveJpeg(TestUtil.page("Mirror", Color.rgb(46, 125, 50)), File(dir, "m.jpg"))
+        val f = com.naru.scanner.data.Library.newFile(ctx, "مرآة اختبار")
+        PdfOps.imagesToPdf(ctx, listOf(Uri.fromFile(img)), f, PageFit.IMAGE, noop)
+        com.naru.scanner.data.PublicFolder.sync(ctx)
+        fun count(name: String): Int {
+            val uri = android.provider.MediaStore.Files.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            return ctx.contentResolver.query(
+                uri, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME),
+                "${android.provider.MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} = ?",
+                arrayOf("Documents/Naru Scanner%", name), null,
+            )?.use { it.count } ?: 0
+        }
+        assertEquals("file should be in Documents/Naru Scanner", 1, count(f.name))
+        val renamed = com.naru.scanner.data.Library.rename(ctx, f, "مرآة جديدة")!!
+        com.naru.scanner.data.PublicFolder.sync(ctx)
+        assertEquals(0, count(f.name))
+        assertEquals(1, count(renamed.name))
+        renamed.delete()
+        com.naru.scanner.data.PublicFolder.sync(ctx)
+        assertEquals(0, count(renamed.name))
+        log("public folder mirror OK")
+    }
 }
 
 private object BitmapFactoryCompat {

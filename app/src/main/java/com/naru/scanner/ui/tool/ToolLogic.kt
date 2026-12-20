@@ -29,7 +29,7 @@ import com.naru.scanner.util.MediaSaver
 import com.naru.scanner.util.formatSize
 import com.naru.scanner.util.normalizeDigits
 import com.naru.scanner.util.stripPdf
-import com.naru.scanner.util.timestamp
+import com.naru.scanner.util.prettyStamp
 import com.naru.scanner.util.toArabicDigits
 import java.io.File
 
@@ -122,14 +122,14 @@ suspend fun execute(
     return when (tool) {
         Tool.IMAGES_TO_PDF -> {
             if (images.isEmpty()) throw UserError(s.needImage)
-            val f = Library.newFile(ctx, o.outName.ifBlank { s.sufImages + " " + timestamp() })
+            val f = Library.newFile(ctx, o.outName.ifBlank { s.sufImages + " " + prettyStamp() })
             PdfOps.imagesToPdf(ctx, images, f, o.fit, progress)
             ToolResult.Pdf(listOf(f), s.rImages(images.size))
         }
 
         Tool.MERGE -> {
             if (inputs.size < 2) throw UserError(s.needTwoFiles)
-            val f = Library.newFile(ctx, o.outName.ifBlank { s.sufMerged + " " + timestamp() })
+            val f = Library.newFile(ctx, o.outName.ifBlank { s.sufMerged + " " + prettyStamp() })
             PdfOps.merge(inputs, f)
             ToolResult.Pdf(listOf(f), s.rMerged(inputs.size))
         }
