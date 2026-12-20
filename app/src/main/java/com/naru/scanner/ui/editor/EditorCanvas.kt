@@ -507,7 +507,7 @@ fun EditorCanvas(
             drawPts?.let { pts ->
                 val st = styles.penStyle()
                 val p = Painter.strokePaint(st.color, st.stroke, if (st.marker) st.opacity * 0.42f else st.opacity)
-                if (st.marker) p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.MULTIPLY)
+                if (st.marker) Painter.multiply(p)
                 nc.drawPath(Painter.smoothPath(pts, 0f, 0f, 1f, 1f), p)
             }
             nc.restore()
@@ -544,8 +544,15 @@ fun EditorCanvas(
                 style = Stroke(2.dp.toPx()),
             )
         }
+        val minEdge = 46.dp.toPx()
         for (i in 0 until 8) {
             val h = hs[i]
+            // المقابض اللي في النص بتختفي لو العنصر صغير على الشاشة (عشان مايزحموش)
+            if (i >= 4) {
+                val a = hs[i - 4]
+                val b = hs[(i - 3) % 4]
+                if ((a - b).getDistance() < minEdge) continue
+            }
             if (i < 4) {
                 drawCircle(Color.White, 8.dp.toPx(), h)
                 drawCircle(accent, 8.dp.toPx(), h, style = Stroke(2.5.dp.toPx()))

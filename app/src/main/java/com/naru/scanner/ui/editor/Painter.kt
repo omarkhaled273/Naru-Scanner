@@ -5,8 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.text.Layout
 import android.text.StaticLayout
@@ -102,6 +100,11 @@ object TextLayouts {
 /** رسم العناصر على Canvas بوحدة points. */
 object Painter {
 
+    /** دمج "ضرب" حقيقي (الكلام تحت الهايلايت يفضل غامق). على الأجهزة القديمة شفافية عادية. */
+    fun multiply(p: Paint) {
+        if (android.os.Build.VERSION.SDK_INT >= 29) p.blendMode = android.graphics.BlendMode.MULTIPLY
+    }
+
     private fun alphaOf(color: Int, opacity: Float) = (Color.alpha(color) * opacity).toInt().coerceIn(0, 255)
 
     fun strokePaint(color: Int, width: Float, opacity: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -163,7 +166,7 @@ object Painter {
             ItemType.SIGN, ItemType.PEN -> {
                 val paint = strokePaint(it.color, it.stroke, if (it.marker) it.opacity * 0.42f else it.opacity)
                 if (it.marker) {
-                    paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
+                    multiply(paint)
                     paint.strokeCap = Paint.Cap.SQUARE
                 }
                 for (s in it.strokes) c.drawPath(smoothPath(s, it.x, it.y, it.w, it.h), paint)
@@ -173,7 +176,7 @@ object Painter {
                 when (it.mark) {
                     MarkKind.HIGHLIGHT -> {
                         val p = fillPaint(it.color, it.opacity * 0.42f)
-                        p.xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
+                        multiply(p)
                         c.drawRect(it.x, it.y, it.x + it.w, it.y + it.h, p)
                     }
                     MarkKind.UNDERLINE -> {

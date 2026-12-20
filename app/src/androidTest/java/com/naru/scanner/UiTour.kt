@@ -130,6 +130,7 @@ class UiTour {
         Prefs.darkMode = DarkMode.DARK
         Prefs.grid = false
         ActivityScenario.launch(MainActivity::class.java).use {
+          try {
             shot("u01_home")
             tap("المستندات")
             shot("u02_docs")
@@ -256,8 +257,8 @@ class UiTour {
             shot("u17_extract_done")
             back()
             tool("دمج ملفات")
-            tap("فاتورة كهرباء")
             tap("ملزمة فيزياء")
+            tap("فاتورة كهرباء")
             tap("التالي (2)")
             shot("u18_merge")
             back()
@@ -278,6 +279,10 @@ class UiTour {
             Prefs.palette = Palette.JADE
             tap("Files")
             shot("u24_docs_light_jade")
+          } catch (t: Throwable) {
+            TestUtil.screen(ctx, "zz_failure")
+            throw t
+          }
         }
         Prefs.lang = Lang.SYSTEM
         Prefs.darkMode = DarkMode.SYSTEM
