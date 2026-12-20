@@ -131,7 +131,8 @@ class UiTour {
             tap("نارو")
             tap("الرئيسية")
 
-            // عارض + كتابة
+            // عارض + كتابة (من تبويب المستندات: الشاشة صغيرة في المحاكي)
+            tap("المستندات")
             compose.onAllNodesWithText("عقد إيجار")[0].performClick()
             shot("u08_viewer")
             compose.onNodeWithContentDescription("المزيد").performClick()

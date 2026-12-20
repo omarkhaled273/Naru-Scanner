@@ -52,15 +52,45 @@ object DocDetector {
         val px = IntArray(w * h)
         small.getPixels(px, 0, w, 0, 0, w, h)
         if (small !== bitmap) small.recycle()
-        val score = IntArray(w * h)
+        val white = IntArray(w * h)
         for (i in px.indices) {
             val c = px[i]
-            val r = (c shr 16) and 0xFF
-            val g = (c shr 8) and 0xFF
-            val b = c and 0xFF
-            score[i] = min(r, min(g, b))
+            white[i] = min((c shr 16) and 0xFF, min((c shr 8) and 0xFF, c and 0xFF))
         }
-        return detectScore(score, w, h)
+        val blurred = boxBlur(white, w, h, 2)
+        val mask = BooleanArray(w * h).also { m -> val t = otsu(blurred); for (i in m.indices) m[i] = blurred[i] > t }
+        var best = quadFromMask(mask, w, h) ?: return null
+
+        // لو حواف الورقة فيها لون غامق (هيدر/جدول لازق في الحافة) بنستعين بلون الخلفية.
+        val rw = max(2, (min(w, h) * 0.03f).roundToInt())
+        val hr = IntArray(256); val hg = IntArray(256); val hb = IntArray(256)
+        var ringN = 0
+        var ringPaper = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            if (x >= rw && x < w - rw && y >= rw && y < h - rw) continue
+            val i = y * w + x
+            ringN++
+            if (mask[i]) ringPaper++
+            val c = px[i]
+            hr[(c shr 16) and 0xFF]++; hg[(c shr 8) and 0xFF]++; hb[c and 0xFF]++
+        }
+        if (ringN > 0 && ringPaper < ringN * 0.4f) {
+            val br = median(hr, ringN); val bgc = median(hg, ringN); val bb = median(hb, ringN)
+            val dist = IntArray(w * h) { i ->
+                val c = px[i]
+                (abs(((c shr 16) and 0xFF) - br) + abs(((c shr 8) and 0xFF) - bgc) + abs((c and 0xFF) - bb)) / 3
+            }
+            val d = boxBlur(dist, w, h, 2)
+            val t2 = (otsu(d) * 0.5f).coerceIn(26f, 45f)
+            val union = BooleanArray(w * h) { mask[it] || d[it] > t2 }
+            val alt = quadFromMask(union, w, h)
+            if (alt != null) {
+                val margin = 0.01f * max(w, h)
+                val touches = alt.first.any { it[0] < margin || it[1] < margin || it[0] > w - 1 - margin || it[1] > h - 1 - margin }
+                if (!touches && alt.second >= best.second && alt.second <= best.second * 1.4) best = alt
+            }
+        }
+        return finish(best.first, w, h)
     }
 
     /** من قناة الإضاءة (Y) بتاعة الكاميرا (للعرض اللايف). */
@@ -80,13 +110,29 @@ object DocDetector {
         val score = boxBlur(raw, w, h, 2)
         val t = otsu(score)
         val mask = BooleanArray(w * h) { score[it] > t }
+        val q = quadFromMask(mask, w, h) ?: return null
+        return finish(q.first, w, h)
+    }
+
+    private fun median(hist: IntArray, n: Int): Int {
+        var acc = 0
+        for (i in hist.indices) { acc += hist[i]; if (acc * 2 >= n) return i }
+        return 128
+    }
+
+    private fun finish(quad: List<IntArray>, w: Int, h: Int): Quad? {
+        val norm = quad.map { PointF((it[0] + 0.5f) / w, (it[1] + 0.5f) / h) }
+        val q = Quad.ordered(norm)
+        return if (valid(q, w.toFloat() / h)) q else null
+    }
+
+    /** أكبر مكوّن → الغلاف المحدب → أكبر رباعي. بيرجع النقط بالبكسل والمساحة. */
+    private fun quadFromMask(mask: BooleanArray, w: Int, h: Int): Pair<List<IntArray>, Double>? {
         val r = max(2, (min(w, h) / 120f).roundToInt())
         val opened = dilate(erode(mask, w, h, r), w, h, r)
         val comp = largestComponent(opened, w, h) ?: return null
         val (label, area) = comp
         if (area < w * h * 0.10f || area > w * h * 0.995f) return null
-
-        // أطراف كل صف كفاية للغلاف المحدب
         val pts = ArrayList<IntArray>(h * 2)
         for (yy in 0 until h) {
             var lo = -1
@@ -102,9 +148,12 @@ object DocDetector {
         if (hull.size < 4) return null
         if (hull.size > 160) hull = simplify(hull, 1.5)
         val quad = maxAreaQuad(hull) ?: return null
-        val norm = quad.map { PointF((it[0] + 0.5f) / w, (it[1] + 0.5f) / h) }
-        val q = Quad.ordered(norm)
-        return if (valid(q, w.toFloat() / h)) q else null
+        var a = 0.0
+        for (i in 0 until 4) {
+            val p = quad[i]; val q = quad[(i + 1) % 4]
+            a += p[0].toDouble() * q[1] - q[0].toDouble() * p[1]
+        }
+        return quad to abs(a) / 2.0
     }
 
     private fun valid(q: Quad, aspect: Float): Boolean {
