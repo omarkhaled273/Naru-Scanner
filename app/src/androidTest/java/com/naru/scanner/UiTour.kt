@@ -96,7 +96,7 @@ class UiTour {
     private fun tap(text: String) {
         val merged = compose.onAllNodesWithText(text).fetchSemanticsNodes().size
         if (merged == 1) compose.onNodeWithText(text).performClick()
-        else compose.onNode(hasText(text), useUnmergedNode = true).performClick()
+        else compose.onNode(hasText(text), true).performClick()
         pause(700)
     }
 
