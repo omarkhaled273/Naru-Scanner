@@ -294,7 +294,7 @@ private fun HeroCard(docs: List<File>?, onScan: () -> Unit, onImport: () -> Unit
             drawCircle(Color.White.copy(alpha = 0.06f), radius = size.height * 0.5f, center = Offset(size.width * 0.05f, size.height * 1.05f))
         }
         Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 18.dp).size(78.dp, 100.dp).rotate(8f),
+            Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 16.dp).size(62.dp, 82.dp).rotate(8f),
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRoundRect(Color.White.copy(alpha = 0.95f), cornerRadius = CornerRadius(10.dp.toPx()))
@@ -313,8 +313,8 @@ private fun HeroCard(docs: List<File>?, onScan: () -> Unit, onImport: () -> Unit
             }
         }
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(s.heroTitle, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 96.dp))
-            Text(s.heroBody, color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 96.dp))
+            Text(s.heroTitle, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 76.dp))
+            Text(s.heroBody, color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 76.dp))
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
@@ -323,7 +323,7 @@ private fun HeroCard(docs: List<File>?, onScan: () -> Unit, onImport: () -> Unit
                 ) {
                     Icon(Icons.Outlined.CameraAlt, null, tint = extras.heroStart, modifier = Modifier.size(20.dp))
                     HGap(8)
-                    Text(s.scanDoc, color = Color(0xFF1A1A1E), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    Text(s.scanDoc, color = Color(0xFF1A1A1E), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
                 Row(
                     Modifier.clip(RoundedCornerShape(50)).border(1.5.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(50))
@@ -332,7 +332,7 @@ private fun HeroCard(docs: List<File>?, onScan: () -> Unit, onImport: () -> Unit
                 ) {
                     Icon(Icons.Outlined.FolderOpen, null, tint = Color.White, modifier = Modifier.size(18.dp))
                     HGap(6)
-                    Text(s.importPdf, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                    Text(s.importShort, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
             if (!docs.isNullOrEmpty()) {

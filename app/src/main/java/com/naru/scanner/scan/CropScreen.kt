@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -98,33 +99,39 @@ fun CropScreen(nav: NavHostController, pageId: Long) {
         topBar = { NaruTopBar(title = s.cropTitle, onBack = { nav.popBackStack() }) },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(
+                Column(
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedButton(onClick = {
-                        val b = bmp ?: return@OutlinedButton
-                        scope.launch {
-                            val q = withContext(Dispatchers.Default) { DocDetector.detect(b, 1024) }
-                            setQuad(q ?: Quad.inset(0.03f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val b = bmp ?: return@OutlinedButton
+                                scope.launch {
+                                    val q = withContext(Dispatchers.Default) { DocDetector.detect(b, 1024) }
+                                    setQuad(q ?: Quad.inset(0.03f))
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.AutoFixHigh, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.autoDetect, maxLines = 1)
                         }
-                    }) {
-                        Icon(Icons.Outlined.AutoFixHigh, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(s.autoDetect)
+                        OutlinedButton(onClick = { setQuad(Quad.FULL) }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Outlined.CropFree, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.fullImage, maxLines = 1)
+                        }
                     }
-                    OutlinedButton(onClick = { setQuad(Quad.FULL) }) {
-                        Icon(Icons.Outlined.CropFree, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(s.fullImage)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Button(onClick = {
-                        page.quad = Quad(pts[0], pts[1], pts[2], pts[3]).copyPoints()
-                        page.version++
-                        nav.popBackStack()
-                    }) {
+                    Button(
+                        onClick = {
+                            page.quad = Quad(pts[0], pts[1], pts[2], pts[3]).copyPoints()
+                            page.version++
+                            nav.popBackStack()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) {
                         Icon(Icons.Outlined.Check, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(s.done)

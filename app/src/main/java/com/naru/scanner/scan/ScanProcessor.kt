@@ -175,8 +175,8 @@ object Filters {
                 val g = lg[(c shr 8) and 0xFF]
                 val bb = lb[c and 0xFF]
                 val m = (r + g + bb) / 3f
-                buf[i] = (0xFF shl 24) or (clamp255(m + (r - m) * 1.15f) shl 16) or
-                    (clamp255(m + (g - m) * 1.15f) shl 8) or clamp255(m + (bb - m) * 1.15f)
+                buf[i] = (0xFF shl 24) or (clamp255(m + (r - m) * 1.08f) shl 16) or
+                    (clamp255(m + (g - m) * 1.08f) shl 8) or clamp255(m + (bb - m) * 1.08f)
             }
         }
     }
@@ -189,22 +189,39 @@ object Filters {
         val sw = size[0]
         val sh = size[1]
         val nch = if (gray) 1 else 3
+        // مستوى الورقة العام (أفتح 10% من البكسلات المحايدة)
+        val lums = FloatArray(px.size) { lum(px[it]) }
+        val sortedL = lums.copyOf().also { it.sort() }
+        val paperL = sortedL[(sortedL.size * 0.90).toInt().coerceAtMost(sortedL.size - 1)].coerceAtLeast(1f)
+        // البكسل يعتبر "ورقة" لو لونه محايد ومش غامق. الكلام والصور والمساحات الملونة مش ورقة.
+        val isPaper = BooleanArray(px.size) { i ->
+            val c = px[i]
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val bl = c and 0xFF
+            val sat = max(r, max(g, bl)) - min(r, min(g, bl))
+            sat < 40 && lums[i] > paperL * 0.5f
+        }
         val chans = Array(nch) { k ->
             FloatArray(sw * sh) { i ->
-                val c = px[i]
-                if (gray) lum(c) else when (k) {
-                    0 -> ((c shr 16) and 0xFF).toFloat()
-                    1 -> ((c shr 8) and 0xFF).toFloat()
-                    else -> (c and 0xFF).toFloat()
+                if (!isPaper[i]) -1f else {
+                    val c = px[i]
+                    if (gray) lums[i] else when (k) {
+                        0 -> ((c shr 16) and 0xFF).toFloat()
+                        1 -> ((c shr 8) and 0xFF).toFloat()
+                        else -> (c and 0xFF).toFloat()
+                    }
                 }
             }
         }
         for (k in 0 until nch) {
             var a = maxFilter(chans[k], sw, sh, 2)
+            // لون الورقة في القناة دي
+            val known = a.filter { it >= 0f }.sorted()
+            val paper = if (known.isEmpty()) paperL else known[(known.size * 0.90).toInt().coerceAtMost(known.size - 1)].coerceAtLeast(1f)
+            // المساحات اللي مفيهاش ورقة (صور/ألوان) بتاخد لون الورقة العام عشان ماتتغسلش
+            for (i in a.indices) if (a[i] < 0f) a[i] = paper
             a = boxFilter(a, sw, sh, 4)
-            // مستوى الورقة: الخلفية مش بتنزل تحت 55% منه (عشان المساحات الغامقة الكبيرة زي الجداول ماتتمسحش)
-            val sorted = a.copyOf().also { it.sort() }
-            val paper = sorted[(sorted.size * 0.90).toInt().coerceAtMost(sorted.size - 1)].coerceAtLeast(1f)
             val floor = paper * 0.55f
             for (i in a.indices) if (a[i] < floor) a[i] = floor
             chans[k] = a
@@ -219,12 +236,12 @@ object Filters {
         val tmp = FloatArray(a.size)
         val out = FloatArray(a.size)
         for (y in 0 until h) for (x in 0 until w) {
-            var m = 0f
+            var m = -1f
             for (i in max(0, x - r)..min(w - 1, x + r)) { val v = a[y * w + i]; if (v > m) m = v }
             tmp[y * w + x] = m
         }
         for (x in 0 until w) for (y in 0 until h) {
-            var m = 0f
+            var m = -1f
             for (i in max(0, y - r)..min(h - 1, y + r)) { val v = tmp[i * w + x]; if (v > m) m = v }
             out[y * w + x] = m
         }

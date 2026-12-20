@@ -141,7 +141,7 @@ fun DocsTab(docs: List<File>?, nav: NavHostController, actions: DocActions, onSc
                 Text(s.noResults, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             grid -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(150.dp),
+                columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
