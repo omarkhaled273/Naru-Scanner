@@ -19,8 +19,11 @@ android {
         // نسخة المتجر: من غير زرار تجربة Pro
         val store = (project.findProperty("naru.store") as String?) == "true"
         buildConfigField("boolean", "TEST_UNLOCK", if (store) "false" else "true")
-        val admobApp = (project.findProperty("naru.admobAppId") as String?) ?: "ca-app-pub-3940256099942544~3347511713"
-        val admobNative = (project.findProperty("naru.admobNative") as String?) ?: "ca-app-pub-3940256099942544/2247696110"
+        // AdMob: نسخة المتجر بإعلاناتك الحقيقية، ونسخة GitHub بإعلانات جوجل التجريبية (آمنة للتجربة)
+        val admobApp = (project.findProperty("naru.admobAppId") as String?)
+            ?: if (store) "ca-app-pub-4986843562930669~3001705767" else "ca-app-pub-3940256099942544~3347511713"
+        val admobNative = (project.findProperty("naru.admobNative") as String?)
+            ?: if (store) "ca-app-pub-4986843562930669/5555716910" else "ca-app-pub-3940256099942544/2247696110"
         manifestPlaceholders["admobAppId"] = admobApp
         buildConfigField("String", "ADMOB_NATIVE", "\"$admobNative\"")
     }

@@ -50,7 +50,7 @@ jobs:
           ./gradlew assembleRelease --stacktrace
           rm -f "$RUNNER_TEMP/release.p12"
 
-      # نسخة متجر جوجل بلاي (AAB): من غير زرار تجربة Pro، وبأرقام AdMob الحقيقية لو اتحطت في Variables
+      # نسخة متجر جوجل بلاي (AAB): من غير زرار تجربة Pro، وبإعلانات AdMob الحقيقية
       - name: Build Play Store bundle
         id: aab
         continue-on-error: true
@@ -69,7 +69,6 @@ jobs:
           else
             echo "::warning::Play bundle is signed with the debug key (Google Play will reject it until the signing secrets are added)"
           fi
-          [ -z "$ADMOB_APP" ] && echo "::warning::ADMOB_APP_ID variable is missing: the bundle uses Google's test ads"
           ./gradlew bundleRelease $ARGS --stacktrace
           rm -f "$RUNNER_TEMP/release.p12"
 
