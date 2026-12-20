@@ -80,7 +80,10 @@ class EngineTest {
             assertEquals(1, st.saved)
             // صور المسح بتاخد العلامة برضه
             val b = Branding.stamp(Bitmap.createBitmap(1240, 1754, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) })
-            assertTrue(b.getPixel(1100, 1700) != Color.WHITE || b.getPixel(900, 1712) != Color.WHITE)
+            var ink = 0
+            for (y in 1640 until 1754) for (x in 700 until 1240) if (b.getPixel(x, y) != Color.WHITE) ink++
+            log("brand image ink=$ink")
+            assertTrue(ink > 300)
             TestUtil.shot(ctx, "e21_branding_image", b)
 
             // Pro: الملف القديم لما يتحفظ تاني العلامة بتتشال
