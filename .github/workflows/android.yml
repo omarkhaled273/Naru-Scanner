@@ -78,3 +78,63 @@ jobs:
           git add Naru-Scanner.apk BUILD.txt
           git commit -qm "APK from ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk
+
+  # تجربة حقيقية على محاكي أندرويد: كل أدوات الـ PDF + جولة على الشاشات بالصور
+  device-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Instrumented tests on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            chmod +x gradlew
+            adb shell settings put global hide_error_dialogs 1
+            adb logcat -c
+            ./gradlew connectedDebugAndroidTest --stacktrace || touch tests-failed
+            adb logcat -d -s NaruTest:I TestRunner:I AndroidRuntime:E System.err:W > logcat.txt; cat logcat.txt | tail -300
+            adb pull "/sdcard/Pictures/Naru Scanner" pics || true
+            test ! -f tests-failed
+
+      - name: Publish screenshots to shots branch
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -d pics/shots ] || { echo "no screenshots"; exit 0; }
+          mkdir -p /tmp/shots && cp pics/shots/*.png /tmp/shots/ && cp logcat.txt /tmp/shots/ 2>/dev/null || true
+          cd /tmp/shots
+          git init -q -b shots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Screenshots from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" shots
+
+      - name: Test results
+        if: always()
+        run: |
+          for f in $(find app/build/outputs/androidTest-results -name "*.xml" 2>/dev/null); do
+            echo "== $f"; grep -oE '<testcase name="[^"]+"|<failure message="[^"]{0,600}' "$f" || true
+          done
+          true

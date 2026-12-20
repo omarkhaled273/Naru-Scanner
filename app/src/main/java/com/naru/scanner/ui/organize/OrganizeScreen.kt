@@ -1,3 +1,6 @@
+// أيقونات اللف لازم ماتتعكسش في العربي (اتجاه اللف ثابت)
+@file:Suppress("DEPRECATION")
+
 package com.naru.scanner.ui.organize
 
 import androidx.compose.foundation.BorderStroke

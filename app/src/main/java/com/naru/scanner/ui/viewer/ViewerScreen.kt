@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BrandingWatermark
+import androidx.compose.material.icons.automirrored.outlined.BrandingWatermark
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.FormatListNumbered
@@ -141,7 +141,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                         MenuItem("استخراج الصور", Icons.Outlined.Collections) { go(Tool.EXTRACT_IMAGES) }
                         MenuItem("تحويل لصور", Icons.Outlined.Image) { go(Tool.PDF_TO_IMAGES) }
                         MenuItem("تقسيم واستخراج", Icons.Outlined.ContentCut) { go(Tool.SPLIT) }
-                        MenuItem("علامة مائية", Icons.Outlined.BrandingWatermark) { go(Tool.WATERMARK) }
+                        MenuItem("علامة مائية", Icons.AutoMirrored.Outlined.BrandingWatermark) { go(Tool.WATERMARK) }
                         MenuItem("ترقيم الصفحات", Icons.Outlined.FormatListNumbered) { go(Tool.PAGE_NUMBERS) }
                         MenuItem("ضغط", Icons.Outlined.UnfoldLess) { go(Tool.COMPRESS) }
                         MenuItem("حماية بكلمة سر", Icons.Outlined.Lock) { go(Tool.PROTECT) }

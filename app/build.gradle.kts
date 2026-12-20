@@ -13,6 +13,7 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // debug: مفتاح تجريبي ثابت (نفس اللي في Naru DM).
@@ -86,4 +87,11 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
     // محرك PDF: استخراج الصور الأصلية، الدمج، التقسيم، الحماية، التعديل
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+
+    // اختبارات على محاكي أندرويد حقيقي (GitHub Actions)
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
