@@ -51,6 +51,7 @@ class Str(val ar: Boolean) {
     // الرئيسية
     val tabHome = t("الرئيسية", "Home")
     val tabDocs = t("المستندات", "Documents")
+    val navDocs = t("المستندات", "Files")
     val tabTools = t("الأدوات", "Tools")
     val tabSettings = t("الإعدادات", "Settings")
     val scan = t("مسح", "Scan")

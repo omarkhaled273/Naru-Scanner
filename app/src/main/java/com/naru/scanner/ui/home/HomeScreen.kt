@@ -176,7 +176,7 @@ private fun NaruBottomBar(tab: Int, onTab: (Int) -> Unit, onScan: () -> Unit, mo
         ) {
             Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 NavItem(s.tabHome, Icons.Outlined.Home, tab == 0, Modifier.weight(1f)) { onTab(0) }
-                NavItem(s.tabDocs, Icons.Outlined.Description, tab == 1, Modifier.weight(1f)) { onTab(1) }
+                NavItem(s.navDocs, Icons.Outlined.Description, tab == 1, Modifier.weight(1f)) { onTab(1) }
                 Spacer(Modifier.width(76.dp))
                 NavItem(s.tabTools, Icons.Outlined.Build, tab == 2, Modifier.weight(1f)) { onTab(2) }
                 NavItem(s.tabSettings, Icons.Outlined.Settings, tab == 3, Modifier.weight(1f)) { onTab(3) }
@@ -325,14 +325,12 @@ private fun HeroCard(docs: List<File>?, onScan: () -> Unit, onImport: () -> Unit
                     HGap(8)
                     Text(s.scanDoc, color = Color(0xFF1A1A1E), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
-                Row(
-                    Modifier.clip(RoundedCornerShape(50)).border(1.5.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(50))
-                        .bouncyClick(onClick = onImport).padding(horizontal = 16.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    Modifier.size(46.dp).clip(CircleShape).border(1.5.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                        .bouncyClick(onClick = onImport),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.FolderOpen, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    HGap(6)
-                    Text(s.importShort, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Icon(Icons.Outlined.FolderOpen, s.importPdf, tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
             if (!docs.isNullOrEmpty()) {

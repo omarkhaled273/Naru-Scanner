@@ -196,7 +196,7 @@ class UiTour {
             tap("Home")
             shot("u23_home_light_sakura")
             Prefs.palette = Palette.JADE
-            tap("Documents")
+            tap("Files")
             shot("u24_docs_light_jade")
         }
         Prefs.lang = Lang.SYSTEM
