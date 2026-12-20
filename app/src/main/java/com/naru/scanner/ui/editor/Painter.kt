@@ -68,14 +68,14 @@ object TextLayouts {
     }
 
     /** حجم الخط الفعلي: لو الصندوق أصغر من الكلام بنصغّر الخط لحد ما يدخل. */
-    fun fitSize(it: EItem): Float {
-        if (it.autoH) return it.size
-        var s = it.size
+    fun fitSize(e: EItem): Float {
+        if (e.autoH) return e.size
+        var s = e.size
         val k = 4f
         repeat(14) {
             val p = s * 0.18f
-            val l = layout(it, s * k, ((it.w - 2 * p) * k).toInt())
-            if (l.height / k + 2 * p <= it.h + 0.5f || s < 3f) return s
+            val l = layout(e, s * k, ((e.w - 2 * p) * k).toInt())
+            if (l.height / k + 2 * p <= e.h + 0.5f || s < 3f) return s
             s *= 0.9f
         }
         return s
