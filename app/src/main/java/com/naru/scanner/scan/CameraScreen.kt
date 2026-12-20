@@ -97,6 +97,7 @@ import com.naru.scanner.i18n.LocalStr
 import com.naru.scanner.settings.Prefs
 import com.naru.scanner.ui.common.ConfirmDialog
 import com.naru.scanner.util.toast
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.Executors
@@ -199,13 +200,13 @@ private fun CameraContent(nav: NavHostController) {
         autoProgress = 0f
         val hint = liveQuad
         val f = File(ScanSession.dir(ctx), "cap_" + System.currentTimeMillis() + ".jpg")
-        scope.launch { flash.snapTo(0.85f); flash.animateTo(0f, tween(380)) }
+        scope.launch(Dispatchers.Main) { flash.snapTo(0.85f); flash.animateTo(0f, tween(380)) }
         capture.takePicture(
             ImageCapture.OutputFileOptions.Builder(f).build(),
             main,
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                    scope.launch {
+                    scope.launch(Dispatchers.Main) {
                         val wasRetake = ScanSession.retakeId != null
                         runCatching { ScanSession.addFile(ctx, f, hint) }
                         busy = false
@@ -384,7 +385,7 @@ private fun CameraContent(nav: NavHostController) {
             autoProgress = autoProgress,
             onShutter = { takePicture() },
             onGalleryPicked = { uris ->
-                if (uris.isNotEmpty()) scope.launch {
+                if (uris.isNotEmpty()) scope.launch(Dispatchers.Main) {
                     busy = true
                     uris.forEach { ScanSession.addUri(ctx, it) }
                     busy = false

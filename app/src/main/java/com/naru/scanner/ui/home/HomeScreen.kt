@@ -129,7 +129,7 @@ fun HomeScreen(nav: NavHostController) {
     val importPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             importing = true
-            scope.launch {
+            scope.launch(Dispatchers.Main) {
                 val files = withContext(Dispatchers.IO) { uris.mapNotNull { runCatching { Library.importUri(ctx, it) }.getOrNull() } }
                 importing = false
                 refresh++

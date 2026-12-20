@@ -71,7 +71,7 @@ fun DocPicker(
     fun importUris(uris: List<Uri>) {
         if (uris.isEmpty()) return
         busy = true
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val files = withContext(Dispatchers.IO) {
                 uris.mapNotNull { runCatching { Library.pickToWork(ctx, it) }.getOrNull() }
             }

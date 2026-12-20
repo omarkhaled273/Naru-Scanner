@@ -136,7 +136,7 @@ fun AnnotateScreen(nav: NavHostController, file: File) {
     }
 
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) scope.launch(Dispatchers.Main) {
             val bmp = withContext(Dispatchers.IO) { runCatching { ImageLoader.decode(ctx, uri, 2000) }.getOrNull() }
             if (bmp == null) ctx.toast(s.cantOpenImage) else add(bmp, Kind.IMAGE, 0.5f)
         }
@@ -147,7 +147,7 @@ fun AnnotateScreen(nav: NavHostController, file: File) {
         val items = overlays.map {
             Placement(it.page, it.bitmap, it.cx, it.cy, it.w, opaque = it.kind == Kind.IMAGE && !it.bitmap.hasAlpha())
         }
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val out = if (overwrite) file else Library.newFile(ctx, stripPdf(file.name) + " - " + s.sufEdited)
             val r = withContext(Dispatchers.IO) { runCatching { PdfOps.addOverlays(file, out, items) } }
             saving = false

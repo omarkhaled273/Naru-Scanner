@@ -143,7 +143,7 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
         result = null
         running = true
         progress = null
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             try {
                 val r = withContext(Dispatchers.IO) {
                     execute(ctx, tool, inputs.toList(), images.toList(), opts, password) { d, t ->

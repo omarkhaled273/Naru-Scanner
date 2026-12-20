@@ -79,6 +79,7 @@ import com.naru.scanner.ui.common.ProgressDialog
 import com.naru.scanner.util.MediaSaver
 import com.naru.scanner.util.timestamp
 import com.naru.scanner.util.toast
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 fun ScanFilter.label(s: Str) = when (this) {
@@ -113,7 +114,7 @@ fun ReviewScreen(nav: NavHostController) {
 
     fun savePdf() {
         saving = 0f
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val r = runCatching { ScanSession.savePdf(ctx, s.scanName + " " + timestamp()) { saving = it } }
             saving = null
             r.onSuccess { finishTo(Routes.viewer(it)) }.onFailure { ctx.toast(s.problemWith(it.message ?: "")) }
@@ -122,7 +123,7 @@ fun ReviewScreen(nav: NavHostController) {
 
     fun saveImages() {
         saving = 0f
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val folder = s.scanName + " " + timestamp()
             val r = runCatching { ScanSession.saveImages(ctx, folder) { saving = it } }
             saving = null

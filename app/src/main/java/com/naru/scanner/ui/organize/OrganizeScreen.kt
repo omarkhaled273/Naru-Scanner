@@ -131,7 +131,7 @@ fun OrganizeScreen(nav: NavHostController, file: File) {
     fun save(entries: List<PageEntry>, overwrite: Boolean, suffix: String) {
         if (entries.isEmpty()) { ctx.toast(s.keepOne); return }
         saving = true
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val out = if (overwrite) file else Library.newFile(ctx, stripPdf(file.name) + " - " + suffix)
             val r = withContext(Dispatchers.IO) { runCatching { PdfOps.organize(file, null, out, entries) } }
             saving = false
