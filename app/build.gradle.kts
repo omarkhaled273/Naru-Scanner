@@ -102,6 +102,8 @@ dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     // الدفع من Google Play (اشتراك شهري/سنوي + شراء مرة واحدة)
     implementation("com.android.billingclient:billing-ktx:7.0.0")
+    // مكتبة الإعلانات بتشيل ListenableFuture اللي CameraX محتاجها: بنرجّعها
+    implementation("com.google.guava:guava:33.2.1-android")
     // إعلانات Native خفيفة (AdMob) + موافقة المستخدم (UMP)
     implementation("com.google.android.gms:play-services-ads:23.1.0")
     implementation("com.google.android.ump:user-messaging-platform:2.2.0")
