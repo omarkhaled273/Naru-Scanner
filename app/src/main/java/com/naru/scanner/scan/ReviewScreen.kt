@@ -8,7 +8,13 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -287,14 +293,14 @@ private fun PagesGrid(
     val state = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var dragId by remember { mutableStateOf<Long?>(null) }
-    var finger by remember { mutableStateOf(Offset.Zero) }
+    var finger by remember { mutableStateOf(Offset.Zero) } // إحداثيات الشاشة
     var grab by remember { mutableStateOf(Offset.Zero) }
+    // مكان كل صفحة على الشاشة (بيشتغل صح مع العربي من اليمين للشمال)
+    val bounds = remember { HashMap<Long, androidx.compose.ui.geometry.Rect>() }
+    var origin by remember { mutableStateOf(Offset.Zero) }
     val edge = with(LocalDensity.current) { 64.dp.toPx() }
 
-    fun itemAt(p: Offset) = state.layoutInfo.visibleItemsInfo.firstOrNull { info ->
-        info.key is Long && p.x >= info.offset.x && p.x <= info.offset.x + info.size.width &&
-            p.y >= info.offset.y && p.y <= info.offset.y + info.size.height
-    }
+    fun itemAt(root: Offset): Long? = bounds.entries.firstOrNull { it.value.contains(root) }?.key
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(104.dp),
@@ -305,47 +311,65 @@ private fun PagesGrid(
         modifier = Modifier
             .fillMaxSize()
             .testTag("pagesGrid")
+            .onGloballyPositioned { origin = it.positionInRoot() }
             .pointerInput(Unit) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { pos ->
-                        val hit = itemAt(pos)
-                        if (hit != null) {
-                            dragId = hit.key as Long
-                            finger = pos
-                            grab = pos - Offset(hit.offset.x.toFloat(), hit.offset.y.toFloat())
-                        }
-                    },
-                    onDrag = { ch, amount ->
-                        val id = dragId ?: return@detectDragGesturesAfterLongPress
-                        ch.consume()
-                        finger += amount
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val startRoot = origin + down.position
+                    val id = itemAt(startRoot) ?: return@awaitEachGesture
+                    // ضغطة مطوّلة: الصباع ثابت 450ms (بالوقت أو بتوقيت الأحداث)
+                    val t0 = System.currentTimeMillis()
+                    var ok = false
+                    while (!ok) {
+                        val left = (450L - (System.currentTimeMillis() - t0)).coerceIn(1L, 450L)
+                        val ev = withTimeoutOrNull(left) { awaitPointerEvent(PointerEventPass.Initial) }
+                        if (ev == null) { ok = true; break }
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                        if (!ch.pressed) return@awaitEachGesture
+                        if (ch.uptimeMillis - down.uptimeMillis >= 450L) ok = true
+                        else if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                    }
+                    val r0 = bounds[id] ?: return@awaitEachGesture
+                    dragId = id
+                    finger = startRoot
+                    grab = startRoot - r0.topLeft
+                    var last = down.position
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) { ch.consume(); break }
+                        finger += ch.position - last
+                        last = ch.position
+                        ev.changes.forEach { it.consume() }
                         val target = itemAt(finger)
-                        if (target != null && target.key != id) {
+                        if (target != null && target != id) {
                             val from = pages.indexOfFirst { it.id == id }
-                            val to = pages.indexOfFirst { it.id == target.key }
+                            val to = pages.indexOfFirst { it.id == target }
                             if (from >= 0 && to >= 0) pages.add(to, pages.removeAt(from))
                         }
+                        val y = finger.y - origin.y
                         val h = state.layoutInfo.viewportSize.height
-                        if (finger.y < edge) scope.launch { state.scrollBy(-18f) }
-                        else if (finger.y > h - edge) scope.launch { state.scrollBy(18f) }
-                    },
-                    onDragEnd = { dragId = null },
-                    onDragCancel = { dragId = null },
-                )
+                        if (y < edge) scope.launch { state.scrollBy(-18f) }
+                        else if (y > h - edge) scope.launch { state.scrollBy(18f) }
+                    }
+                    dragId = null
+                }
             },
     ) {
         itemsIndexed(pages, key = { _, p -> p.id }) { i, p ->
             val dragging = p.id == dragId
+            DisposableEffect(p.id) { onDispose { bounds.remove(p.id) } }
             Box(
                 Modifier
                     .zIndex(if (dragging) 1f else 0f)
                     .then(if (dragging) Modifier else Modifier.animateItemPlacement())
+                    .onGloballyPositioned { bounds[p.id] = it.boundsInRoot() }
                     .graphicsLayer {
                         if (dragging) {
-                            val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == p.id }
-                            if (info != null) {
-                                translationX = finger.x - grab.x - info.offset.x
-                                translationY = finger.y - grab.y - info.offset.y
+                            val r = bounds[p.id]
+                            if (r != null) {
+                                translationX = finger.x - grab.x - r.left
+                                translationY = finger.y - grab.y - r.top
                             }
                             scaleX = 1.07f
                             scaleY = 1.07f

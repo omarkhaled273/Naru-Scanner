@@ -239,6 +239,8 @@ class UiTour {
                 up()
             }
             shot("u12a_review_reordered")
+            log("order after drag: " + ScanSession.pages.joinToString { it.file.name })
+            org.junit.Assert.assertEquals("drag reorder failed", "seed1.jpg", ScanSession.pages[0].file.name)
             // تغيير اسم الملف
             compose.onAllNodes(hasText("مسح", substring = true))[0].performClick()
             pause()
