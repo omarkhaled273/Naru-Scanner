@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.BrandingWatermark
@@ -243,7 +243,7 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
 
     Scaffold(
         topBar = {
-            NaruTopBar(title = s.tEdit, subtitle = stripPdf(file.name), onBack = { if (state.dirty) askDiscard = true else nav.popBackStack() }) {
+            NaruTopBar(title = s.edit, subtitle = stripPdf(file.name), onBack = { if (state.dirty) askDiscard = true else nav.popBackStack() }) {
                 IconButton(onClick = { state.undo(); selectedId = selectedId?.takeIf { id -> state.doc.items.any { it.id == id } } }, enabled = state.canUndo) {
                     Icon(Icons.AutoMirrored.Outlined.Undo, s.undo)
                 }
@@ -514,8 +514,8 @@ private fun ToolBar(selected: Tool, onPick: (Tool) -> Unit) {
         Triple(Tool.COVER, s.toolCover, Icons.Outlined.FormatPaint),
         Triple(Tool.PAGES, s.toolPages, Icons.Outlined.Layers),
     )
-    LazyRow(contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
-        items(tools, key = { it.first.name }) { (t, label, icon) ->
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)) {
+        tools.forEach { (t, label, icon) ->
             ToolChip(icon = { c -> Icon(icon, label, tint = c) }, label = label, selected = selected == t) { onPick(t) }
         }
     }

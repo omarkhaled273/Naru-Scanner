@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
@@ -95,8 +96,9 @@ class UiTour {
 
     private fun tap(text: String) {
         val merged = compose.onAllNodesWithText(text).fetchSemanticsNodes().size
-        if (merged == 1) compose.onNodeWithText(text).performClick()
-        else compose.onNode(hasText(text), true).performClick()
+        val node = if (merged == 1) compose.onNodeWithText(text) else compose.onNode(hasText(text), true)
+        runCatching { node.performScrollTo() }
+        node.performClick()
         pause(700)
     }
 
