@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naru.scanner.data.Library
+import com.naru.scanner.i18n.LocalStr
 import com.naru.scanner.util.formatDate
 import com.naru.scanner.util.formatSize
 import com.naru.scanner.util.stripPdf
@@ -57,6 +60,7 @@ fun DocPicker(
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
+    val s = LocalStr.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val docs by produceState<List<File>?>(null) {
@@ -72,7 +76,7 @@ fun DocPicker(
                 uris.mapNotNull { runCatching { Library.pickToWork(ctx, it) }.getOrNull() }
             }
             busy = false
-            if (files.isEmpty()) ctx.toast("مقدرتش أفتح الملف") else onPicked(if (multi) checked.toList() + files else files)
+            if (files.isEmpty()) ctx.toast(s.cantOpen) else onPicked(if (multi) checked.toList() + files else files)
         }
     }
 
@@ -88,21 +92,22 @@ fun DocPicker(
             Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(
                 onClick = { if (multi) pickMany.launch(arrayOf("application/pdf")) else pickOne.launch(arrayOf("application/pdf")) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(16.dp),
                 enabled = !busy,
             ) {
                 Icon(Icons.Outlined.FolderOpen, null)
                 HGap()
-                Text(if (multi) "اختار ملفات من الجهاز" else "اختار ملف من الجهاز")
+                Text(if (multi) s.fromDeviceMany else s.fromDevice)
             }
-            Text("أو من مستنداتك:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(s.orFromDocs, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         Box(Modifier.weight(1f)) {
             val list = docs
             when {
                 list == null || busy -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 list.isEmpty() -> Text(
-                    "مفيش مستندات لسه. اختار من الجهاز أو امسح مستند جديد.",
+                    s.noDocsYet,
                     Modifier.align(Alignment.Center).padding(24.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -120,7 +125,7 @@ fun DocPicker(
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            DocThumb(f, Modifier.size(44.dp, 58.dp), widthPx = 160)
+                            DocThumb(f, Modifier.size(44.dp, 58.dp))
                             HGap(12)
                             Column(Modifier.weight(1f)) {
                                 Text(stripPdf(f.name), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
@@ -143,7 +148,7 @@ fun DocPicker(
                 Button(
                     onClick = { onPicked(checked.toList()) },
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
-                ) { Text("التالي (${checked.size})") }
+                ) { Text(s.nextN(checked.size)) }
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.naru.scanner.ui.annotate
 
 import android.graphics.Bitmap
+import com.naru.scanner.i18n.LocalStr
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -82,25 +83,26 @@ fun ColorRow(colors: List<Color>, selected: Int, onSelect: (Int) -> Unit) {
 
 @Composable
 fun TextOverlayDialog(onDismiss: () -> Unit, onAdd: (text: String, color: Int, bold: Boolean) -> Unit) {
+    val s = LocalStr.current
     var text by remember { mutableStateOf("") }
     var colorIdx by remember { mutableIntStateOf(0) }
     var bold by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إضافة نص") },
+        title = { Text(s.addText) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("اكتب هنا (عربي أو إنجليزي)") },
+                    label = { Text(s.typeHere) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ColorRow(InkColors, colorIdx) { colorIdx = it }
-                LabeledRow("خط عريض") { Switch(checked = bold, onCheckedChange = { bold = it }) }
+                LabeledRow(s.bold) { Switch(checked = bold, onCheckedChange = { bold = it }) }
                 Text(
-                    "بعد الإضافة: اسحب النص لمكانه، وكبّره أو صغّره بصباعين.",
+                    s.dragHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -108,15 +110,16 @@ fun TextOverlayDialog(onDismiss: () -> Unit, onAdd: (text: String, color: Int, b
         },
         confirmButton = {
             TextButton(onClick = { onAdd(text.trim(), InkColors[colorIdx].toArgb(), bold) }, enabled = text.isNotBlank()) {
-                Text("إضافة")
+                Text(s.add)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
     )
 }
 
 @Composable
 fun SignatureDialog(onDismiss: () -> Unit, onDone: (Bitmap) -> Unit) {
+    val s = LocalStr.current
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     val current = remember { mutableStateListOf<Offset>() }
     var colorIdx by remember { mutableIntStateOf(0) }
@@ -132,7 +135,7 @@ fun SignatureDialog(onDismiss: () -> Unit, onDone: (Bitmap) -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("ارسم توقيعك", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(s.drawSignature, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Canvas(
                     Modifier
                         .fillMaxWidth()
@@ -169,17 +172,17 @@ fun SignatureDialog(onDismiss: () -> Unit, onDone: (Bitmap) -> Unit) {
                     draw(current.toList())
                 }
                 ColorRow(InkColors.take(3), colorIdx) { colorIdx = it }
-                LabeledRow("سُمك الخط") {
+                LabeledRow(s.thickness) {
                     Slider(value = thickness, onValueChange = { thickness = it }, valueRange = 1.5f..8f, modifier = Modifier.fillMaxWidth(0.6f))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { strokes.clear(); current.clear() }) { Text("مسح") }
+                    TextButton(onClick = { strokes.clear(); current.clear() }) { Text(s.clear) }
                     Box(Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text("إلغاء") }
+                    TextButton(onClick = onDismiss) { Text(s.cancel) }
                     Button(
                         onClick = { signatureBitmap(strokes.toList(), strokePx, ink.toArgb())?.let(onDone) },
                         enabled = strokes.isNotEmpty(),
-                    ) { Text("تم") }
+                    ) { Text(s.done) }
                 }
             }
         }

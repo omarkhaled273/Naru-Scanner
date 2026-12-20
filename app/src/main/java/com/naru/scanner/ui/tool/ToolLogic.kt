@@ -1,6 +1,8 @@
 package com.naru.scanner.ui.tool
 
 import android.content.Context
+import com.naru.scanner.i18n.I18n
+import com.naru.scanner.i18n.Str
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -38,7 +40,7 @@ sealed interface ToolResult {
     val title: String
     val note: String?
 
-    class Pdf(val files: List<File>, override val note: String? = null, override val title: String = "تم بنجاح") : ToolResult
+    class Pdf(val files: List<File>, override val note: String? = null, override val title: String = I18n.s.successTitle) : ToolResult
     class Images(override val title: String, override val note: String?) : ToolResult
 }
 
@@ -77,30 +79,30 @@ class ToolOptions(val tool: Tool) {
     var pw2 by mutableStateOf("")
     var unlockPw by mutableStateOf("")
 
-    fun actionLabel(): String = when (tool) {
-        Tool.IMAGES_TO_PDF -> "اعمل PDF"
-        Tool.EXTRACT_IMAGES, Tool.PDF_TO_IMAGES -> if (extractMode == ExtractMode.ORIGINAL) "استخرج الصور" else "حوّل الصفحات لصور"
-        Tool.MERGE -> "ادمج الملفات"
-        Tool.SPLIT -> if (splitMode == SplitMode.RANGES) "استخرج الصفحات" else "قسّم الملف"
-        Tool.WATERMARK -> "ضيف العلامة المائية"
-        Tool.PAGE_NUMBERS -> "رقّم الصفحات"
-        Tool.COMPRESS -> "اضغط الملف"
-        Tool.PROTECT -> "احمي الملف"
-        Tool.UNLOCK -> "شيل كلمة السر"
-        else -> "ابدأ"
+    fun actionLabel(s: Str): String = when (tool) {
+        Tool.IMAGES_TO_PDF -> s.aImages
+        Tool.EXTRACT_IMAGES, Tool.PDF_TO_IMAGES -> if (extractMode == ExtractMode.ORIGINAL) s.aExtract else s.aRender
+        Tool.MERGE -> s.aMerge
+        Tool.SPLIT -> if (splitMode == SplitMode.RANGES) s.aExtractPages else s.aSplit
+        Tool.WATERMARK -> s.aWatermark
+        Tool.PAGE_NUMBERS -> s.aNumbers
+        Tool.COMPRESS -> s.aCompress
+        Tool.PROTECT -> s.aProtect
+        Tool.UNLOCK -> s.aUnlock
+        else -> s.start
     }
 
     fun numberLabel(p: Int, total: Int): String {
         val s = when (numStyle) {
             1 -> "$p / $total"
-            2 -> "صفحة $p من $total"
+            2 -> I18n.s.pageWord(p, total)
             else -> "$p"
         }
         return if (arabicDigits) toArabicDigits(s) else s
     }
 }
 
-private fun base(inputs: List<File>): String = stripPdf(inputs.firstOrNull()?.name ?: "مستند")
+private fun base(inputs: List<File>): String = stripPdf(inputs.firstOrNull()?.name ?: I18n.s.tabDocs)
 
 /** بيشغّل الأداة (على IO thread). */
 suspend fun execute(
@@ -112,58 +114,59 @@ suspend fun execute(
     password: String?,
     progress: Progress,
 ): ToolResult {
+    val s = I18n.s
     val src = inputs.firstOrNull()
     val name = base(inputs)
     fun out(suffix: String) = Library.newFile(ctx, "$name - $suffix")
 
     return when (tool) {
         Tool.IMAGES_TO_PDF -> {
-            if (images.isEmpty()) throw UserError("اختار صورة واحدة على الأقل")
-            val f = Library.newFile(ctx, o.outName.ifBlank { "صور " + timestamp() })
+            if (images.isEmpty()) throw UserError(s.needImage)
+            val f = Library.newFile(ctx, o.outName.ifBlank { s.sufImages + " " + timestamp() })
             PdfOps.imagesToPdf(ctx, images, f, o.fit, progress)
-            ToolResult.Pdf(listOf(f), "${images.size} صورة في ملف واحد")
+            ToolResult.Pdf(listOf(f), s.rImages(images.size))
         }
 
         Tool.MERGE -> {
-            if (inputs.size < 2) throw UserError("اختار ملفين على الأقل")
-            val f = Library.newFile(ctx, o.outName.ifBlank { "مدمج " + timestamp() })
+            if (inputs.size < 2) throw UserError(s.needTwoFiles)
+            val f = Library.newFile(ctx, o.outName.ifBlank { s.sufMerged + " " + timestamp() })
             PdfOps.merge(inputs, f)
-            ToolResult.Pdf(listOf(f), "اتدمج ${inputs.size} ملفات")
+            ToolResult.Pdf(listOf(f), s.rMerged(inputs.size))
         }
 
         Tool.SPLIT -> {
-            src ?: throw UserError("اختار ملف")
+            src ?: throw UserError(s.needFile)
             if (o.splitMode == SplitMode.RANGES) {
                 val total = PdfOps.pageCount(src, password)
                 val idx = PdfOps.parseRanges(o.ranges, total)
-                if (idx.isEmpty()) throw UserError("اكتب أرقام صفحات صح من 1 لـ $total (مثال: 1-3, 5)")
-                val f = out("صفحات " + normalizeDigits(o.ranges).replace(Regex("[^0-9,\\-]"), "").take(30))
+                if (idx.isEmpty()) throw UserError(s.badRanges(total))
+                val f = out(s.sufPages + " " + normalizeDigits(o.ranges).replace(Regex("[^0-9,\\-]"), "").take(30))
                 PdfOps.organize(src, password, f, idx.map { PageEntry(it) })
-                ToolResult.Pdf(listOf(f), "${idx.size} صفحة في ملف جديد")
+                ToolResult.Pdf(listOf(f), s.rPages(idx.size))
             } else {
                 val n = normalizeDigits(o.everyN).trim().toIntOrNull()
-                if (n == null || n < 1) throw UserError("اكتب رقم صحيح لعدد الصفحات في كل جزء")
-                val files = PdfOps.splitEvery(src, password, n) { i -> out("جزء $i") }
-                ToolResult.Pdf(files, "اتقسم لـ ${files.size} ملفات")
+                if (n == null || n < 1) throw UserError(s.badNumber)
+                val files = PdfOps.splitEvery(src, password, n) { i -> out(s.sufPart + " $i") }
+                ToolResult.Pdf(files, s.rSplit(files.size))
             }
         }
 
         Tool.WATERMARK -> {
-            src ?: throw UserError("اختار ملف")
-            if (o.wmText.isBlank()) throw UserError("اكتب نص العلامة المائية")
+            src ?: throw UserError(s.needFile)
+            if (o.wmText.isBlank()) throw UserError(s.needWatermark)
             val mark = TextBitmap.render(
                 o.wmText.trim(), InkColors[o.wmColor].toArgb(), 180f, bold = true,
                 alpha = (o.wmOpacity * 255).toInt(),
             )
-            val f = out("علامة مائية")
+            val f = out(s.sufWatermark)
             PdfOps.watermark(src, password, f, mark, o.wmSize, o.wmAngle, progress)
             mark.recycle()
             ToolResult.Pdf(listOf(f))
         }
 
         Tool.PAGE_NUMBERS -> {
-            src ?: throw UserError("اختار ملف")
-            val f = out("مرقّم")
+            src ?: throw UserError(s.needFile)
+            val f = out(s.sufNumbered)
             PdfOps.pageNumbers(
                 src, password, f, o.numPos, o.numSize * 1.9f,
                 label = { p, t -> TextBitmap.render(o.numberLabel(p, t), 0xFF2B2B2B.toInt(), 96f) },
@@ -173,54 +176,53 @@ suspend fun execute(
         }
 
         Tool.COMPRESS -> {
-            src ?: throw UserError("اختار ملف")
+            src ?: throw UserError(s.needFile)
             val before = src.length()
-            val f = out("مضغوط")
+            val f = out(s.sufCompressed)
             PdfOps.compress(src, password, f, o.level, progress)
             val after = f.length()
             if (after >= before * 0.97) {
                 f.delete()
-                ToolResult.Pdf(emptyList(), "الملف ده مضغوط أصلاً (أو مفيهوش صور تقيلة)، فمش هيصغر أكتر. جرّب «ضغط قوي».", title = "مفيش فرق")
+                ToolResult.Pdf(emptyList(), s.alreadySmall, title = s.noChange)
             } else {
                 val pct = ((1 - after.toDouble() / before) * 100).toInt()
-                ToolResult.Pdf(listOf(f), "${formatSize(before)} ← ${formatSize(after)}  (أصغر بـ $pct%)")
+                ToolResult.Pdf(listOf(f), s.rCompress(formatSize(before), formatSize(after), pct))
             }
         }
 
         Tool.PROTECT -> {
-            src ?: throw UserError("اختار ملف")
-            if (o.pw1.length < 4) throw UserError("كلمة السر لازم تكون 4 حروف أو أكتر")
-            if (o.pw1 != o.pw2) throw UserError("كلمتين السر مش زي بعض")
-            val f = out("محمي")
+            src ?: throw UserError(s.needFile)
+            if (o.pw1.length < 4) throw UserError(s.shortPassword)
+            if (o.pw1 != o.pw2) throw UserError(s.passwordsDiffer)
+            val f = out(s.sufProtected)
             PdfOps.protect(src, password, f, o.pw1, "")
-            ToolResult.Pdf(listOf(f), "الملف الجديد مش هيتفتح غير بكلمة السر. احفظها كويس!")
+            ToolResult.Pdf(listOf(f), s.rProtect)
         }
 
         Tool.UNLOCK -> {
-            src ?: throw UserError("اختار ملف")
+            src ?: throw UserError(s.needFile)
             if (!PdfOps.isEncrypted(src)) {
-                ToolResult.Pdf(emptyList(), "الملف ده مش محمي بكلمة سر أصلاً.", title = "مفيش حاجة تتشال")
+                ToolResult.Pdf(emptyList(), s.notLockedBody, title = s.notLocked)
             } else {
-                val f = out("بدون كلمة سر")
+                val f = out(s.sufUnlocked)
                 PdfOps.unlock(src, o.unlockPw.ifEmpty { null }, f)
-                ToolResult.Pdf(listOf(f), "النسخة الجديدة بتتفتح من غير كلمة سر.")
+                ToolResult.Pdf(listOf(f), s.rUnlock)
             }
         }
 
         Tool.EXTRACT_IMAGES, Tool.PDF_TO_IMAGES -> {
-            src ?: throw UserError("اختار ملف")
+            src ?: throw UserError(s.needFile)
             val folder = name
             if (o.extractMode == ExtractMode.ORIGINAL) {
                 val st = ImageExport.extractOriginal(ctx, src, password, folder, o.skipSmall, progress)
                 if (st.saved == 0) {
-                    val why = if (st.small > 0) "فيه ${st.small} صورة صغيرة (أيقونات) اتجاهلت. شيل علامة «تجاهل الصور الصغيرة» لو عايزها."
-                    else "الملف ده مفيهوش صور متخزنة (غالباً نص بس). جرّب «تحويل الصفحات لصور»."
-                    ToolResult.Images("مفيش صور", why)
+                    val why = if (st.small > 0) s.smallSkipped(st.small) else s.noEmbedded
+                    ToolResult.Images(s.noImages, why)
                 } else {
-                    val parts = mutableListOf("اتحفظت في المعرض: ${MediaSaver.displayPath(folder)}")
-                    if (st.exactCopies > 0) parts.add("${st.exactCopies} منهم اتنسخوا زي ما هما بالظبط (نفس الجودة الأصلية 100%)")
-                    if (st.failed > 0) parts.add("${st.failed} صورة بصيغة مش مدعومة اتجاهلت")
-                    ToolResult.Images("اتستخرج ${st.saved} صورة", parts.joinToString("\n"))
+                    val parts = mutableListOf(s.savedIn(MediaSaver.displayPath(folder)))
+                    if (st.exactCopies > 0) parts.add(s.exactCopies(st.exactCopies))
+                    if (st.failed > 0) parts.add(s.unsupported(st.failed))
+                    ToolResult.Images(s.extracted(st.saved), parts.joinToString("\n"))
                 }
             } else {
                 val renderable = canRender(src)
@@ -230,14 +232,14 @@ suspend fun execute(
                 }
                 try {
                     val n = ImageExport.renderPages(ctx, file, o.dpi, o.format, folder, null, progress)
-                    ToolResult.Images("اتحفظ $n صورة", "بدقة ${o.dpi} DPI في المعرض: ${MediaSaver.displayPath(folder)}")
+                    ToolResult.Images(s.rendered(n), s.renderedBody(o.dpi, MediaSaver.displayPath(folder)))
                 } finally {
                     if (file != src) file.delete()
                 }
             }
         }
 
-        else -> throw UserError("الأداة دي ليها شاشة خاصة")
+        else -> throw UserError(s.toolHasScreen)
     }
 }
 

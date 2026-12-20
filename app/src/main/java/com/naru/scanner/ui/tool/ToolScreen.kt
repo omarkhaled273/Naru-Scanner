@@ -1,6 +1,7 @@
 package com.naru.scanner.ui.tool
 
 import android.Manifest
+import com.naru.scanner.i18n.LocalStr
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.naru.scanner.data.PublicFolder
 import com.naru.scanner.pdf.ImageLoader
 import com.naru.scanner.pdf.PasswordRequired
 import com.naru.scanner.pdf.Thumb
@@ -100,6 +102,7 @@ private val Tool.input: InputKind
 @Composable
 fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
     val ctx = LocalContext.current
+    val s = LocalStr.current
     val scope = rememberCoroutineScope()
 
     val inputs = remember { mutableStateListOf<File>().apply { if (initial != null) add(initial) } }
@@ -130,8 +133,8 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
 
     fun onPasswordProblem() {
         when (tool) {
-            Tool.UNLOCK -> ctx.toast("كلمة السر غلط")
-            Tool.MERGE -> ctx.toast("فيه ملف محمي بكلمة سر. شيلها منه الأول بأداة «إزالة كلمة السر».")
+            Tool.UNLOCK -> ctx.toast(s.wrongPassword)
+            Tool.MERGE -> ctx.toast(s.mergeLocked)
             else -> askPassword = true
         }
     }
@@ -148,6 +151,7 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
                     }
                 }
                 result = r
+                PublicFolder.syncAsync(ctx)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: PasswordRequired) {
@@ -157,9 +161,9 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
             } catch (e: UserError) {
                 ctx.toast(e.message ?: "")
             } catch (e: OutOfMemoryError) {
-                ctx.toast("الملف كبير على ذاكرة الموبايل. جرّب دقة أقل.")
+                ctx.toast(s.tooBig)
             } catch (e: Throwable) {
-                ctx.toast("حصلت مشكلة: ${e.message ?: e.javaClass.simpleName}")
+                ctx.toast(s.problemWith(e.message ?: e.javaClass.simpleName))
             } finally {
                 running = false
             }
@@ -167,7 +171,7 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) start() else ctx.toast("محتاج صلاحية التخزين عشان أحفظ الصور في المعرض")
+        if (granted) start() else ctx.toast(s.needStorage)
     }
 
     fun run() {
@@ -185,15 +189,15 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
     }
 
     Scaffold(
-        topBar = { NaruTopBar(title = tool.title, subtitle = tool.subtitle, onBack = { nav.popBackStack() }) },
+        topBar = { NaruTopBar(title = tool.title(s), subtitle = tool.subtitle(s), onBack = { nav.popBackStack() }) },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             if (tool.input == InputKind.NONE) {
-                EmptyState(tool.title, "استخدم زرار «مسح» في الشاشة الرئيسية.")
+                EmptyState(tool.title(s), s.useScanButton)
             } else if (picking) {
                 DocPicker(
                     multi = tool.input == InputKind.MULTI_PDF,
-                    hint = if (tool.input == InputKind.MULTI_PDF) "اختار الملفات اللي عايز تدمجها (بالترتيب)." else "اختار ملف PDF.",
+                    hint = if (tool.input == InputKind.MULTI_PDF) s.pickPdfs else s.pickPdf,
                     onPicked = { files ->
                         if (!addingMore) inputs.clear()
                         files.forEach { if (it !in inputs) inputs.add(it) }
@@ -234,7 +238,7 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
                         onClick = { run() },
                         enabled = ready && !running,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) { Text(opts.actionLabel(), fontWeight = FontWeight.Bold) }
+                    ) { Text(opts.actionLabel(s), fontWeight = FontWeight.Bold) }
 
                     result?.let { r -> ResultCard(r, nav) }
                     Box(Modifier.height(24.dp))
@@ -243,14 +247,14 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
         }
     }
 
-    if (running) ProgressDialog("شغّال…", progress, progress?.let { "${(it * 100).toInt()}%" })
+    if (running) ProgressDialog(s.working, progress, progress?.let { "${(it * 100).toInt()}%" })
     if (askPassword) {
         TextInputDialog(
-            title = "الملف محمي",
-            message = if (password == null) "اكتب كلمة السر بتاعة الملف." else "كلمة السر غلط، جرّب تاني.",
-            label = "كلمة السر",
+            title = s.filePassword,
+            message = if (password == null) s.enterPassword else s.wrongPasswordRetry,
+            label = s.password,
             password = true,
-            confirm = "فتح",
+            confirm = s.openBtn,
             onConfirm = { pw ->
                 askPassword = false
                 password = pw
@@ -263,56 +267,59 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
 
 @Composable
 private fun SinglePdfCard(f: File, onChange: () -> Unit, onInfo: (Thumb) -> Unit) {
+    val s = LocalStr.current
     var info by remember { mutableStateOf<Thumb?>(null) }
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DocThumb(f, Modifier.size(52.dp, 68.dp), widthPx = 200) { info = it; onInfo(it) }
+            DocThumb(f, Modifier.size(52.dp, 68.dp)) { info = it; onInfo(it) }
             HGap(12)
             Column(Modifier.weight(1f)) {
                 Text(stripPdf(f.name), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                 val t = info
                 val line = when {
                     t == null -> formatSize(f.length())
-                    t.locked -> "محمي بكلمة سر • " + formatSize(f.length())
-                    else -> "${t.pages} صفحة • " + formatSize(f.length())
+                    t.locked -> s.lockedSize + " • " + formatSize(f.length())
+                    else -> s.pages(t.pages) + " • " + formatSize(f.length())
                 }
                 Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
-            TextButton(onClick = onChange) { Text("تغيير") }
+            TextButton(onClick = onChange) { Text(s.change) }
         }
     }
 }
 
 @Composable
 private fun MultiPdfCard(files: MutableList<File>, onAdd: () -> Unit) {
-    SectionCard(title = "الملفات (${files.size}) — هتتدمج بالترتيب ده") {
+    val s = LocalStr.current
+    SectionCard(title = s.filesToMerge(files.size)) {
         files.forEachIndexed { i, f ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${i + 1}", Modifier.padding(end = 8.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                DocThumb(f, Modifier.size(36.dp, 48.dp), widthPx = 140)
+                DocThumb(f, Modifier.size(36.dp, 48.dp))
                 HGap(10)
                 Text(stripPdf(f.name), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton(onClick = { if (i > 0) { val t = files[i]; files[i] = files[i - 1]; files[i - 1] = t } }, enabled = i > 0) {
-                    Icon(Icons.Outlined.KeyboardArrowUp, "لفوق")
+                    Icon(Icons.Outlined.KeyboardArrowUp, s.moveUp)
                 }
                 IconButton(onClick = { if (i < files.size - 1) { val t = files[i]; files[i] = files[i + 1]; files[i + 1] = t } }, enabled = i < files.size - 1) {
-                    Icon(Icons.Outlined.KeyboardArrowDown, "لتحت")
+                    Icon(Icons.Outlined.KeyboardArrowDown, s.moveDown)
                 }
-                IconButton(onClick = { files.removeAt(i) }) { Icon(Icons.Outlined.Close, "شيل") }
+                IconButton(onClick = { files.removeAt(i) }) { Icon(Icons.Outlined.Close, s.remove) }
             }
         }
         if (files.size < 2) {
-            Text("محتاج ملفين على الأقل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(s.needTwo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.Add, null); HGap(6); Text("إضافة ملفات")
+            Icon(Icons.Outlined.Add, null); HGap(6); Text(s.addFiles)
         }
     }
 }
 
 @Composable
 private fun ImagesCard(images: MutableList<Uri>, onAdd: () -> Unit) {
-    SectionCard(title = if (images.isEmpty()) "الصور" else "الصور (${images.size}) — كل صورة صفحة") {
+    val s = LocalStr.current
+    SectionCard(title = if (images.isEmpty()) s.images else s.imagesN(images.size)) {
         if (images.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                 itemsIndexed(images, key = { _, u -> u.toString() }) { i, uri ->
@@ -321,7 +328,7 @@ private fun ImagesCard(images: MutableList<Uri>, onAdd: () -> Unit) {
             }
         }
         Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.Add, null); HGap(6); Text(if (images.isEmpty()) "اختار الصور" else "إضافة صور")
+            Icon(Icons.Outlined.Add, null); HGap(6); Text(if (images.isEmpty()) s.pickImages else s.addImages)
         }
     }
 }
@@ -329,6 +336,7 @@ private fun ImagesCard(images: MutableList<Uri>, onAdd: () -> Unit) {
 @Composable
 private fun ImageThumb(uri: Uri, n: Int, onRemove: () -> Unit) {
     val ctx = LocalContext.current
+    val s = LocalStr.current
     val bmp by produceState<android.graphics.Bitmap?>(null, uri) {
         value = withContext(Dispatchers.IO) { runCatching { ImageLoader.decode(ctx, uri, 300) }.getOrNull() }
     }
@@ -346,7 +354,7 @@ private fun ImageThumb(uri: Uri, n: Int, onRemove: () -> Unit) {
             style = MaterialTheme.typography.labelSmall,
         )
         IconButton(onClick = onRemove, modifier = Modifier.align(Alignment.TopEnd).size(30.dp)) {
-            Icon(Icons.Outlined.Close, "شيل", tint = Color.White, modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(2.dp))
+            Icon(Icons.Outlined.Close, s.remove, tint = Color.White, modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(2.dp))
         }
     }
 }
@@ -354,6 +362,7 @@ private fun ImageThumb(uri: Uri, n: Int, onRemove: () -> Unit) {
 @Composable
 private fun ResultCard(r: ToolResult, nav: NavHostController) {
     val ctx = LocalContext.current
+    val s = LocalStr.current
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.CheckCircle, null, tint = Color(0xFF4ADE80))
@@ -364,21 +373,21 @@ private fun ResultCard(r: ToolResult, nav: NavHostController) {
         if (r is ToolResult.Pdf && r.files.isNotEmpty()) {
             r.files.forEach { f ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DocThumb(f, Modifier.size(36.dp, 48.dp), widthPx = 140)
+                    DocThumb(f, Modifier.size(36.dp, 48.dp))
                     HGap(10)
                     Column(Modifier.weight(1f)) {
                         Text(stripPdf(f.name), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                         Text(formatSize(f.length()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { ctx.shareFiles(listOf(f)) }) { Icon(Icons.Outlined.Share, "مشاركة") }
+                    IconButton(onClick = { ctx.shareFiles(listOf(f)) }) { Icon(Icons.Outlined.Share, s.share) }
                     TextButton(onClick = {
                         if (r.files.size == 1) nav.openResult(f) else nav.navigate(Routes.viewer(f))
-                    }) { Text("فتح") }
+                    }) { Text(s.open) }
                 }
             }
             if (r.files.size > 1) {
                 OutlinedButton(onClick = { ctx.shareFiles(r.files) }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Outlined.Share, null); HGap(6); Text("مشاركة الكل")
+                    Icon(Icons.Outlined.Share, null); HGap(6); Text(s.shareAll)
                 }
             }
         }

@@ -2,61 +2,60 @@
 
 package com.naru.scanner.ui.home
 
-import android.net.Uri
+import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Collections
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Gesture
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.SaveAlt
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.ViewModule
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,360 +66,359 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.naru.scanner.data.Library
-import com.naru.scanner.pdf.PageFit
-import com.naru.scanner.pdf.PdfOps
-import com.naru.scanner.pdf.Thumbs
-import com.naru.scanner.scan.rememberDocumentScanner
+import com.naru.scanner.data.PublicFolder
+import com.naru.scanner.i18n.LocalStr
 import com.naru.scanner.ui.Routes
 import com.naru.scanner.ui.Tool
-import com.naru.scanner.ui.common.ConfirmDialog
 import com.naru.scanner.ui.common.DocThumb
 import com.naru.scanner.ui.common.EmptyState
 import com.naru.scanner.ui.common.HGap
 import com.naru.scanner.ui.common.IconBadge
 import com.naru.scanner.ui.common.LogoMark
 import com.naru.scanner.ui.common.ProgressDialog
-import com.naru.scanner.ui.common.TextInputDialog
+import com.naru.scanner.ui.common.SectionHeader
+import com.naru.scanner.ui.common.bouncyClick
 import com.naru.scanner.ui.openTool
-import com.naru.scanner.util.copyFileToUri
+import com.naru.scanner.ui.theme.LocalExtras
 import com.naru.scanner.util.formatDate
 import com.naru.scanner.util.formatSize
-import com.naru.scanner.util.shareFiles
 import com.naru.scanner.util.stripPdf
-import com.naru.scanner.util.timestamp
 import com.naru.scanner.util.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Calendar
 
 @Composable
 fun HomeScreen(nav: NavHostController) {
     val ctx = LocalContext.current
+    val s = LocalStr.current
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf<String?>(null) }
-    var busyProgress by remember { mutableStateOf<Float?>(null) }
+    var importing by remember { mutableStateOf(false) }
 
     val docs by produceState<List<File>?>(null, refresh) {
         value = withContext(Dispatchers.IO) { Library.list(ctx) }
+        PublicFolder.syncAsync(ctx)
     }
 
-    val scan = rememberDocumentScanner { pages: List<Uri> ->
-        busy = "بجهّز المستند…"
-        busyProgress = 0f
-        scope.launch {
-            val out = Library.newFile(ctx, "مسح " + timestamp())
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    PdfOps.imagesToPdf(ctx, pages, out, PageFit.IMAGE) { d, t -> busyProgress = d.toFloat() / t }
-                }.isSuccess
-            }
-            busy = null
-            if (ok) nav.navigate(Routes.viewer(out)) else ctx.toast("حصلت مشكلة وأنا بحفظ المسح")
-        }
+    // أندرويد 8/9: إذن التخزين عشان فولدر Naru Scanner
+    val legacy = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) PublicFolder.syncAsync(ctx) }
+    LaunchedEffect(Unit) {
+        if (PublicFolder.needsLegacyPermission(ctx)) legacy.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 
     val importPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            busy = "بستورد الملفات…"
-            busyProgress = null
+            importing = true
             scope.launch {
-                val files = withContext(Dispatchers.IO) {
-                    uris.mapNotNull { runCatching { Library.importUri(ctx, it) }.getOrNull() }
-                }
-                busy = null
+                val files = withContext(Dispatchers.IO) { uris.mapNotNull { runCatching { Library.importUri(ctx, it) }.getOrNull() } }
+                importing = false
                 refresh++
-                if (files.size == 1) nav.navigate(Routes.viewer(files[0]))
-                else if (files.isEmpty()) ctx.toast("مقدرتش أستورد الملف")
+                when {
+                    files.size == 1 -> nav.navigate(Routes.viewer(files[0]))
+                    files.isEmpty() -> ctx.toast(s.cantImport)
+                }
             }
         }
     }
+    val onImport = { importPdf.launch(arrayOf("application/pdf")) }
+    val onScan = { nav.navigate(Routes.CAMERA) }
+    val actions = rememberDocActions(nav) { refresh++ }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        LogoMark(34)
-                        HGap(10)
-                        Column {
-                            Text("Naru Scanner", fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (tab == 0) "مستنداتك" else "كل الأدوات",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { importPdf.launch(arrayOf("application/pdf")) }) {
-                        Icon(Icons.Outlined.FolderOpen, contentDescription = "استيراد PDF")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                NavigationBarItem(
-                    selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Icon(Icons.Outlined.Description, null) }, label = { Text("مستنداتي") },
-                )
-                NavigationBarItem(
-                    selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Icon(Icons.Outlined.Build, null) }, label = { Text("الأدوات") },
-                )
-            }
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = scan,
-                icon = { Icon(Icons.Outlined.CameraAlt, null) },
-                text = { Text("مسح", fontWeight = FontWeight.Bold) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
-        },
-    ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            if (tab == 0) {
-                DocumentsTab(
-                    docs = docs,
-                    nav = nav,
-                    onChanged = { Thumbs.invalidate(); refresh++ },
-                    onScan = scan,
-                    onImport = { importPdf.launch(arrayOf("application/pdf")) },
-                )
-            } else {
-                ToolsTab(onTool = { t -> if (t == Tool.SCAN) scan() else nav.openTool(t, null) })
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(120)) },
+            label = "tabs",
+        ) { t ->
+            when (t) {
+                0 -> HomeTab(docs, nav, actions, onScan, onImport, onSeeAll = { tab = 1 })
+                1 -> DocsTab(docs, nav, actions, onScan, onImport)
+                2 -> ToolsTab(onTool = { tool -> nav.openTool(tool, null) })
+                else -> SettingsTab()
             }
         }
+        NaruBottomBar(tab = tab, onTab = { tab = it }, onScan = onScan, modifier = Modifier.align(Alignment.BottomCenter))
     }
-
-    busy?.let { ProgressDialog(it, busyProgress) }
+    if (importing) ProgressDialog(s.importing, null)
 }
 
 @Composable
-private fun DocumentsTab(
+private fun NaruBottomBar(tab: Int, onTab: (Int) -> Unit, onScan: () -> Unit, modifier: Modifier) {
+    val s = LocalStr.current
+    val extras = LocalExtras.current
+    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
+        Surface(
+            shape = RoundedCornerShape(30.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 14.dp,
+            tonalElevation = 3.dp,
+            modifier = Modifier.fillMaxWidth().padding(top = 22.dp).height(70.dp),
+        ) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                NavItem(s.tabHome, Icons.Outlined.Home, tab == 0, Modifier.weight(1f)) { onTab(0) }
+                NavItem(s.tabDocs, Icons.Outlined.Description, tab == 1, Modifier.weight(1f)) { onTab(1) }
+                Spacer(Modifier.width(76.dp))
+                NavItem(s.tabTools, Icons.Outlined.Build, tab == 2, Modifier.weight(1f)) { onTab(2) }
+                NavItem(s.tabSettings, Icons.Outlined.Settings, tab == 3, Modifier.weight(1f)) { onTab(3) }
+            }
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .size(66.dp)
+                .shadow(18.dp, CircleShape, ambientColor = extras.heroStart, spotColor = extras.heroStart)
+                .clip(CircleShape)
+                .background(extras.heroBrush)
+                .border(3.dp, MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                .bouncyClick(onClick = onScan),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.CameraAlt, s.scan, tint = Color.White, modifier = Modifier.size(30.dp))
+        }
+    }
+}
+
+@Composable
+private fun NavItem(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val color by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "nav",
+    )
+    val pill by animateDpAsState(if (selected) 52.dp else 0.dp, label = "pill")
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp)).bouncyClick(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.size(pill, 30.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)))
+            Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
+        }
+        Text(label, color = color, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+// ───────────────────────── تبويب الرئيسية ─────────────────────────
+
+@Composable
+private fun HomeTab(
     docs: List<File>?,
     nav: NavHostController,
-    onChanged: () -> Unit,
+    actions: DocActions,
     onScan: () -> Unit,
     onImport: () -> Unit,
+    onSeeAll: () -> Unit,
 ) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var query by rememberSaveable { mutableStateOf("") }
-    var renaming by remember { mutableStateOf<File?>(null) }
-    var deleting by remember { mutableStateOf<File?>(null) }
-    var exporting by remember { mutableStateOf<File?>(null) }
-
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        val f = exporting
-        exporting = null
-        if (uri != null && f != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) { runCatching { ctx.copyFileToUri(f, uri) }.isSuccess }
-                ctx.toast(if (ok) "اتحفظ على الجهاز" else "مقدرتش أحفظ الملف")
-            }
-        }
+    val s = LocalStr.current
+    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val quick = remember {
+        listOf(Tool.IMAGES_TO_PDF, Tool.EXTRACT_IMAGES, Tool.EDIT, Tool.MERGE, Tool.COMPRESS, Tool.PROTECT, Tool.SPLIT, Tool.PDF_TO_IMAGES)
     }
-
-    when {
-        docs == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        docs.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            EmptyState(
-                title = "أهلاً بيك في Naru Scanner",
-                body = "امسح أول مستند بالكاميرا، أو استورد ملف PDF من موبايلك.",
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onScan) {
-                        Icon(Icons.Outlined.CameraAlt, null); HGap(6); Text("امسح مستند")
-                    }
-                    OutlinedButton(onClick = onImport) {
-                        Icon(Icons.Outlined.FolderOpen, null); HGap(6); Text("استورد PDF")
+                LogoMark(44)
+                HGap(12)
+                Column(Modifier.weight(1f)) {
+                    Text(if (hour < 15) s.greetMorning else s.greetEvening, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(s.appName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+                IconButton(onClick = onImport) { Icon(Icons.Outlined.FolderOpen, s.importPdf) }
+            }
+        }
+        item { HeroCard(docs, onScan, onImport) }
+        item { SectionHeader(s.quickActions, Modifier.padding(top = 10.dp)) }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(quick, key = { it.id }) { t -> QuickAction(t) { nav.openTool(t, null) } }
+            }
+        }
+        if (docs != null && docs.isNotEmpty()) {
+            item { SectionHeader(s.recent, Modifier.padding(top = 14.dp), action = s.seeAll, onAction = onSeeAll) }
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(docs.take(10), key = { it.absolutePath + it.lastModified() }) { f ->
+                        RecentCard(f, actions) { nav.navigate(Routes.viewer(f)) }
                     }
                 }
             }
-        }
-        else -> {
-            val shown = if (query.isBlank()) docs else docs.filter { it.name.contains(query.trim(), ignoreCase = true) }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-                item {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text("دوّر في مستنداتك") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                        trailingIcon = {
-                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, null) }
-                        },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.extraLarge,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
-                item {
-                    Text(
-                        "${shown.size} مستند",
-                        Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                items(shown, key = { it.absolutePath + it.lastModified() }) { f ->
-                    DocRow(
-                        file = f,
-                        onOpen = { nav.navigate(Routes.viewer(f)) },
-                        onShare = { ctx.shareFiles(listOf(f)) },
-                        onExport = { exporting = f; exportLauncher.launch(f.name) },
-                        onRename = { renaming = f },
-                        onDelete = { deleting = f },
-                        onTool = { t -> nav.openTool(t, f) },
-                    )
-                    HorizontalDivider(Modifier.padding(start = 16.dp, end = 84.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        } else if (docs != null) {
+            item {
+                Box(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                    EmptyState(s.emptyTitle, s.emptyBody)
                 }
             }
         }
-    }
-
-    renaming?.let { f ->
-        TextInputDialog(
-            title = "إعادة تسمية",
-            initial = stripPdf(f.name),
-            label = "اسم المستند",
-            onConfirm = { name ->
-                renaming = null
-                if (Library.rename(ctx, f, name) == null) ctx.toast("مقدرتش أغيّر الاسم")
-                onChanged()
-            },
-            onDismiss = { renaming = null },
-        )
-    }
-    deleting?.let { f ->
-        ConfirmDialog(
-            title = "حذف المستند؟",
-            text = "«${stripPdf(f.name)}» هيتمسح نهائي ومش هينفع يرجع.",
-            confirm = "حذف",
-            destructive = true,
-            onConfirm = {
-                deleting = null
-                f.delete()
-                onChanged()
-            },
-            onDismiss = { deleting = null },
-        )
+        item { FeatureCard { nav.openTool(Tool.EXTRACT_IMAGES, null) } }
     }
 }
 
 @Composable
-private fun DocRow(
-    file: File,
-    onOpen: () -> Unit,
-    onShare: () -> Unit,
-    onExport: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-    onTool: (Tool) -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    var pages by remember { mutableIntStateOf(-1) }
-    var locked by remember { mutableStateOf(false) }
+private fun HeroCard(docs: List<File>?, onScan: () -> Unit, onImport: () -> Unit) {
+    val s = LocalStr.current
+    val extras = LocalExtras.current
+    val beam = rememberInfiniteTransition(label = "beam")
+    val y by beam.animateFloat(0.08f, 0.92f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse), label = "y")
+    Box(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .shadow(20.dp, RoundedCornerShape(30.dp), ambientColor = extras.heroStart, spotColor = extras.heroStart)
+            .clip(RoundedCornerShape(30.dp))
+            .background(extras.heroBrush),
+    ) {
+        // رسمة الورقة والشعاع اللي بيمسحها
+        Canvas(Modifier.matchParentSize()) {
+            drawCircle(Color.White.copy(alpha = 0.08f), radius = size.height * 0.9f, center = Offset(size.width * 0.95f, -size.height * 0.1f))
+            drawCircle(Color.White.copy(alpha = 0.06f), radius = size.height * 0.5f, center = Offset(size.width * 0.05f, size.height * 1.05f))
+        }
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 18.dp).size(78.dp, 100.dp).rotate(8f),
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRoundRect(Color.White.copy(alpha = 0.95f), cornerRadius = CornerRadius(10.dp.toPx()))
+                val lineColor = extras.heroStart.copy(alpha = 0.55f)
+                for (i in 0 until 6) {
+                    val ly = size.height * (0.2f + i * 0.12f)
+                    val lw = if (i % 3 == 2) 0.45f else 0.7f
+                    drawRoundRect(lineColor, topLeft = Offset(size.width * 0.15f, ly), size = Size(size.width * lw, 4.dp.toPx()), cornerRadius = CornerRadius(2.dp.toPx()))
+                }
+                val by = size.height * y
+                drawRect(
+                    Brush.verticalGradient(listOf(Color.Transparent, extras.accent.copy(alpha = 0.55f), Color.Transparent), startY = by - 14.dp.toPx(), endY = by + 14.dp.toPx()),
+                    topLeft = Offset(-6.dp.toPx(), by - 14.dp.toPx()), size = Size(size.width + 12.dp.toPx(), 28.dp.toPx()),
+                )
+                drawRect(Color.White, topLeft = Offset(-6.dp.toPx(), by - 1.dp.toPx()), size = Size(size.width + 12.dp.toPx(), 2.dp.toPx()))
+            }
+        }
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(s.heroTitle, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 96.dp))
+            Text(s.heroBody, color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 96.dp))
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Color.White).bouncyClick(onClick = onScan).padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.CameraAlt, null, tint = extras.heroStart, modifier = Modifier.size(20.dp))
+                    HGap(8)
+                    Text(s.scanDoc, color = Color(0xFF1A1A1E), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                }
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).border(1.5.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(50))
+                        .bouncyClick(onClick = onImport).padding(horizontal = 16.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.FolderOpen, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    HGap(6)
+                    Text(s.importPdf, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            if (!docs.isNullOrEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    StatChip("${docs.size}", s.docsLabel)
+                    StatChip(formatSize(docs.sumOf { it.length() }), s.storageLabel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatChip(value: String, label: String) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DocThumb(file, Modifier.size(56.dp, 74.dp), widthPx = 200) { t ->
-            pages = t.pages
-            locked = t.locked
-        }
-        HGap(14)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stripPdf(file.name), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            val info = buildList {
-                if (locked) add("محمي 🔒") else if (pages > 0) add("$pages صفحة")
-                add(formatSize(file.length()))
-            }.joinToString(" • ")
-            Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            Text(formatDate(file.lastModified()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "خيارات") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                MenuItem("مشاركة", Icons.Outlined.Share) { menu = false; onShare() }
-                MenuItem("حفظ على الجهاز", Icons.Outlined.SaveAlt) { menu = false; onExport() }
-                MenuItem("إعادة تسمية", Icons.Outlined.Edit) { menu = false; onRename() }
-                HorizontalDivider()
-                MenuItem("كتابة وتوقيع", Icons.Outlined.Gesture) { menu = false; onTool(Tool.EDIT) }
-                MenuItem("ترتيب الصفحات", Icons.Outlined.ViewModule) { menu = false; onTool(Tool.ORGANIZE) }
-                MenuItem("استخراج الصور", Icons.Outlined.Collections) { menu = false; onTool(Tool.EXTRACT_IMAGES) }
-                HorizontalDivider()
-                MenuItem("حذف", Icons.Outlined.Delete, MaterialTheme.colorScheme.error) { menu = false; onDelete() }
-            }
-        }
+        Text(value, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+        HGap(4)
+        Text(label, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium)
     }
 }
 
 @Composable
-fun MenuItem(
-    text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
-    onClick: () -> Unit,
-) {
-    DropdownMenuItem(
-        text = { Text(text, color = tint) },
-        leadingIcon = { Icon(icon, null, tint = tint) },
-        onClick = onClick,
-    )
+private fun QuickAction(t: Tool, onClick: () -> Unit) {
+    val s = LocalStr.current
+    Column(
+        Modifier.width(78.dp).clip(RoundedCornerShape(20.dp)).bouncyClick(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(60.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) { IconBadge(t.icon, t.tint, 44) }
+        Text(
+            t.title(s), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+        )
+    }
 }
 
 @Composable
-private fun ToolsTab(onTool: (Tool) -> Unit) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 96.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Text(
-                "كل اللي محتاجه للـ PDF في مكان واحد",
-                Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        items(Tool.entries.toList(), key = { it.id }) { t ->
-            Card(
-                onClick = { onTool(t) },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                shape = MaterialTheme.shapes.large,
-            ) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconBadge(t.icon)
-                    Text(t.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        t.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        minLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+private fun RecentCard(f: File, actions: DocActions, onOpen: () -> Unit) {
+    var pages by remember { mutableIntStateOf(0) }
+    val s = LocalStr.current
+    Column(Modifier.width(136.dp).bouncyClick(onClick = onOpen)) {
+        Box {
+            DocThumb(
+                f,
+                Modifier.size(136.dp, 176.dp).shadow(8.dp, RoundedCornerShape(18.dp)),
+                corner = 18,
+            ) { pages = it.pages }
+            Box(Modifier.align(Alignment.TopEnd)) { DocMenuButton(f, actions, tint = Color(0xFF555555)) }
+            if (pages > 0) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(50),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                ) {
+                    Text(s.pages(pages), color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                 }
             }
+        }
+        Text(stripPdf(f.name), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        Text(formatDate(f.lastModified()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun FeatureCard(onClick: () -> Unit) {
+    val s = LocalStr.current
+    Row(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 18.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .bouncyClick(onClick = onClick)
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(Icons.Outlined.AutoAwesome, MaterialTheme.colorScheme.primary, 48)
+        HGap(14)
+        Column(Modifier.weight(1f)) {
+            Text(s.tExtract, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(s.origImagesBody, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f), maxLines = 3)
         }
     }
 }

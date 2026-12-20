@@ -1,6 +1,7 @@
 package com.naru.scanner.ui.annotate
 
 import android.graphics.Bitmap
+import com.naru.scanner.i18n.LocalStr
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -24,8 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronLeft
-import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Image
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.naru.scanner.data.Library
+import com.naru.scanner.data.PublicFolder
 import com.naru.scanner.pdf.ImageLoader
 import com.naru.scanner.pdf.PdfOps
 import com.naru.scanner.pdf.PdfSession
@@ -79,7 +81,6 @@ import com.naru.scanner.ui.common.EmptyState
 import com.naru.scanner.ui.common.NaruTopBar
 import com.naru.scanner.ui.common.ProgressDialog
 import com.naru.scanner.ui.openResult
-import com.naru.scanner.ui.theme.NaruOrange
 import com.naru.scanner.util.stripPdf
 import com.naru.scanner.util.toast
 import kotlinx.coroutines.Dispatchers
@@ -101,11 +102,12 @@ private class Loaded(val session: PdfSession, val sizes: List<IntArray>)
 @Composable
 fun AnnotateScreen(nav: NavHostController, file: File) {
     val ctx = LocalContext.current
+    val s = LocalStr.current
     val scope = rememberCoroutineScope()
     val loaded by produceState<Result<Loaded>?>(null, file.absolutePath) {
         value = runCatching {
-            val s = PdfSession.open(file)
-            Loaded(s, s.allSizes())
+            val ses = PdfSession.open(file)
+            Loaded(ses, ses.allSizes())
         }
     }
     DisposableEffect(loaded) {
@@ -136,7 +138,7 @@ fun AnnotateScreen(nav: NavHostController, file: File) {
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             val bmp = withContext(Dispatchers.IO) { runCatching { ImageLoader.decode(ctx, uri, 2000) }.getOrNull() }
-            if (bmp == null) ctx.toast("مقدرتش أفتح الصورة") else add(bmp, Kind.IMAGE, 0.5f)
+            if (bmp == null) ctx.toast(s.cantOpenImage) else add(bmp, Kind.IMAGE, 0.5f)
         }
     }
 
@@ -146,15 +148,16 @@ fun AnnotateScreen(nav: NavHostController, file: File) {
             Placement(it.page, it.bitmap, it.cx, it.cy, it.w, opaque = it.kind == Kind.IMAGE && !it.bitmap.hasAlpha())
         }
         scope.launch {
-            val out = if (overwrite) file else Library.newFile(ctx, stripPdf(file.name) + " - معدّل")
+            val out = if (overwrite) file else Library.newFile(ctx, stripPdf(file.name) + " - " + s.sufEdited)
             val r = withContext(Dispatchers.IO) { runCatching { PdfOps.addOverlays(file, out, items) } }
             saving = false
             if (r.isSuccess) {
                 overlays.clear()
-                ctx.toast("اتحفظ")
+                ctx.toast(s.saved)
+                PublicFolder.syncAsync(ctx)
                 nav.openResult(out)
             } else {
-                ctx.toast("حصلت مشكلة: ${r.exceptionOrNull()?.message ?: ""}")
+                ctx.toast(s.problemWith(r.exceptionOrNull()?.message ?: ""))
             }
         }
     }
@@ -164,12 +167,12 @@ fun AnnotateScreen(nav: NavHostController, file: File) {
     Scaffold(
         topBar = {
             NaruTopBar(
-                title = "كتابة وتوقيع",
+                title = s.tEdit,
                 subtitle = stripPdf(file.name),
                 onBack = { if (overlays.isNotEmpty()) askDiscard = true else nav.popBackStack() },
             ) {
                 TextButton(onClick = { askSave = true }, enabled = overlays.isNotEmpty() && !saving) {
-                    Text("حفظ", fontWeight = FontWeight.Bold)
+                    Text(s.save, fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -178,20 +181,20 @@ fun AnnotateScreen(nav: NavHostController, file: File) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         IconButton(onClick = { if (page > 0) { page--; selectedId = -1 } }, enabled = page > 0) {
-                            Icon(Icons.Outlined.ChevronRight, "الصفحة اللي قبل")
+                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, s.prevPage)
                         }
-                        Text("صفحة ${page + 1} من ${pageCount.coerceAtLeast(1)}", style = MaterialTheme.typography.labelLarge)
+                        Text(s.pageOf(page + 1, pageCount.coerceAtLeast(1)), style = MaterialTheme.typography.labelLarge)
                         IconButton(onClick = { if (page < pageCount - 1) { page++; selectedId = -1 } }, enabled = page < pageCount - 1) {
-                            Icon(Icons.Outlined.ChevronLeft, "الصفحة اللي بعد")
+                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, s.nextPage)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        ToolAction("نص", Icons.Outlined.TextFields, enabled = data != null) { showText = true }
-                        ToolAction("توقيع", Icons.Outlined.Gesture, enabled = data != null) { showSign = true }
-                        ToolAction("صورة", Icons.Outlined.Image, enabled = data != null) {
+                        ToolAction(s.text, Icons.Outlined.TextFields, enabled = data != null) { showText = true }
+                        ToolAction(s.signature, Icons.Outlined.Gesture, enabled = data != null) { showSign = true }
+                        ToolAction(s.image, Icons.Outlined.Image, enabled = data != null) {
                             pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
-                        ToolAction("حذف", Icons.Outlined.Delete, enabled = selectedId >= 0, tint = MaterialTheme.colorScheme.error) {
+                        ToolAction(s.delete, Icons.Outlined.Delete, enabled = selectedId >= 0, tint = MaterialTheme.colorScheme.error) {
                             overlays.removeAll { it.id == selectedId }
                             selectedId = -1
                         }
@@ -203,7 +206,7 @@ fun AnnotateScreen(nav: NavHostController, file: File) {
         Box(Modifier.padding(pad).fillMaxSize().background(Color(0xFF1E1E22)), contentAlignment = Alignment.Center) {
             when {
                 loaded == null -> CircularProgressIndicator()
-                data == null -> EmptyState("مقدرتش أفتح الملف", "لو الملف محمي بكلمة سر، شيلها الأول من أداة «إزالة كلمة السر».")
+                data == null -> EmptyState(s.cantOpen, s.cantOpenLocked)
                 else -> BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp), contentAlignment = Alignment.Center) {
                     val density = LocalDensity.current
                     val boxRatio = maxWidth / maxHeight
@@ -267,25 +270,25 @@ fun AnnotateScreen(nav: NavHostController, file: File) {
     if (askSave) {
         AlertDialog(
             onDismissRequest = { askSave = false },
-            title = { Text("حفظ التعديلات") },
-            text = { Text("تحب تحفظ نسخة جديدة ولا تستبدل الملف الأصلي؟") },
-            confirmButton = { TextButton(onClick = { askSave = false; save(false) }) { Text("نسخة جديدة") } },
+            title = { Text(s.saveChanges) },
+            text = { Text(s.saveChangesBody) },
+            confirmButton = { TextButton(onClick = { askSave = false; save(false) }) { Text(s.newCopy) } },
             dismissButton = {
-                TextButton(onClick = { askSave = false; save(Library.isInLibrary(ctx, file)) }) { Text("استبدال الأصلي") }
+                TextButton(onClick = { askSave = false; save(Library.isInLibrary(ctx, file)) }) { Text(s.replaceOriginal) }
             },
         )
     }
     if (askDiscard) {
         ConfirmDialog(
-            title = "تخرج من غير حفظ؟",
-            text = "التعديلات اللي عملتها هتضيع.",
-            confirm = "خروج",
+            title = s.discardTitle,
+            text = s.discardBody,
+            confirm = s.leave,
             destructive = true,
             onConfirm = { askDiscard = false; overlays.clear(); nav.popBackStack() },
             onDismiss = { askDiscard = false },
         )
     }
-    if (saving) ProgressDialog("بحفظ…", null)
+    if (saving) ProgressDialog(s.saving, null)
 }
 
 @Composable
@@ -298,7 +301,7 @@ private fun OverlayView(o: Overlay, pageWPx: Float, pageHPx: Float, selected: Bo
         Modifier
             .offset { IntOffset((o.cx * pageWPx - wPx / 2f).roundToInt(), (o.cy * pageHPx - hPx / 2f).roundToInt()) }
             .size(with(density) { wPx.toDp() }, with(density) { hPx.toDp() })
-            .then(if (selected) Modifier.border(1.5.dp, NaruOrange, RoundedCornerShape(2.dp)) else Modifier)
+            .then(if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)) else Modifier)
             .pointerInput(o.id, pageWPx, pageHPx) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     onSelect()

@@ -2,9 +2,16 @@
 
 package com.naru.scanner.ui.common
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +39,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -53,19 +61,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.naru.scanner.R
+import com.naru.scanner.i18n.LocalStr
 import com.naru.scanner.pdf.Thumb
 import com.naru.scanner.pdf.Thumbs
 import java.io.File
+
+/** ضغطة بنطّة خفيفة (scale) زي التطبيقات الحديثة. */
+@Composable
+fun Modifier.bouncyClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.95f else 1f,
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "press",
+    )
+    return this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .clickable(interactionSource = src, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
+}
 
 @Composable
 fun NaruTopBar(
@@ -74,19 +101,20 @@ fun NaruTopBar(
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val s = LocalStr.current
     TopAppBar(
         title = {
             Column {
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (subtitle != null) {
-                    Text(subtitle, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
         navigationIcon = {
             if (onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.back)
                 }
             }
         },
@@ -106,17 +134,18 @@ fun LogoMark(size: Int = 40) {
 
 /** صورة مصغرة لأول صفحة من الملف. */
 @Composable
-fun DocThumb(file: File, modifier: Modifier = Modifier, widthPx: Int = 240, onInfo: (Thumb) -> Unit = {}) {
+fun DocThumb(file: File, modifier: Modifier = Modifier, corner: Int = 10, onInfo: (Thumb) -> Unit = {}) {
     val thumb by produceState<Thumb?>(null, file.absolutePath, file.lastModified()) {
-        val t = Thumbs.get(file, widthPx)
+        val t = Thumbs.get(file)
         value = t
         onInfo(t)
     }
+    val shape = RoundedCornerShape(corner.dp)
     Box(
         modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
             .background(Color.White)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
         contentAlignment = Alignment.Center,
     ) {
         val t = thumb
@@ -152,10 +181,29 @@ fun SectionCard(title: String? = null, modifier: Modifier = Modifier, content: @
 }
 
 @Composable
+fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        if (action != null) {
+            TextButton(onClick = onAction) { Text(action, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+@Composable
 fun <T> ChoiceChips(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEach { (value, label) ->
-            FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(label) })
+            FilterChip(
+                selected = value == selected,
+                onClick = { onSelect(value) },
+                label = { Text(label) },
+                shape = RoundedCornerShape(50),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            )
         }
     }
 }
@@ -185,16 +233,17 @@ fun ConfirmDialog(
     title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit,
     destructive: Boolean = false,
 ) {
+    val s = LocalStr.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(confirm, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                Text(confirm, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
     )
 }
 
@@ -203,12 +252,13 @@ fun TextInputDialog(
     title: String,
     initial: String = "",
     label: String = "",
-    confirm: String = "تم",
+    confirm: String? = null,
     password: Boolean = false,
     message: String? = null,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val s = LocalStr.current
     var value by rememberSaveable { mutableStateOf(initial) }
     var show by remember { mutableStateOf(false) }
     AlertDialog(
@@ -220,23 +270,26 @@ fun TextInputDialog(
                 OutlinedTextField(
                     value = value,
                     onValueChange = { value = it },
-                    label = if (label.isNotEmpty()) ({ Text(label) }) else null,
+                    label = { Text(label) },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = if (password) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
-                    trailingIcon = if (password) ({
-                        IconButton(onClick = { show = !show }) {
-                            Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = null)
+                    trailingIcon = {
+                        if (password) {
+                            IconButton(onClick = { show = !show }) {
+                                Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = null)
+                            }
                         }
-                    }) else null,
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(value) }, enabled = value.isNotBlank()) { Text(confirm) }
+            TextButton(onClick = { onConfirm(value) }, enabled = value.isNotBlank()) { Text(confirm ?: s.done, fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
     )
 }
 
@@ -249,20 +302,20 @@ fun EmptyState(title: String, body: String, actions: @Composable () -> Unit = {}
     ) {
         LogoMark(96)
         Spacer(Modifier.height(4.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         actions()
     }
 }
 
 @Composable
-fun IconBadge(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color = MaterialTheme.colorScheme.primary) {
+fun IconBadge(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary, size: Int = 44) {
     Box(
-        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.14f)),
+        Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.32f).dp)).background(tint.copy(alpha = 0.15f)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint)
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size((size * 0.52f).dp))
     }
 }
 

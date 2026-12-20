@@ -1,6 +1,7 @@
 package com.naru.scanner
 
 import android.app.Application
+import com.naru.scanner.settings.Prefs
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 
 class NaruApp : Application() {
@@ -8,5 +9,6 @@ class NaruApp : Application() {
         super.onCreate()
         // لازم قبل أي استخدام لـ PdfBox (الخطوط والموارد)
         PDFBoxResourceLoader.init(applicationContext)
+        Prefs.init(applicationContext)
     }
 }

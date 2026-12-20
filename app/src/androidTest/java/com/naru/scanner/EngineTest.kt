@@ -210,4 +210,74 @@ class EngineTest {
             s.closeNow()
         }
     }
+
+    // ───────────── محرك المسح ─────────────
+
+    private fun scanPhoto(name: String, corners: FloatArray, rotatePageDeg: Float = 0f): File {
+        val page = TestUtil.page("فاتورة Naru Invoice", Color.rgb(30, 58, 138), w = 1654, h = 2339)
+        val pg = if (rotatePageDeg != 0f) {
+            val m = android.graphics.Matrix().apply { postRotate(rotatePageDeg) }
+            Bitmap.createBitmap(page, 0, 0, page.width, page.height, m, true)
+        } else page
+        val photo = TestUtil.scenePhoto(pg, 2250, 3000, corners)
+        return TestUtil.saveJpeg(photo, File(dir, "$name.jpg"), 92)
+    }
+
+    @Test
+    fun detectorFindsPageCorners() {
+        val expected = floatArrayOf(0.12f, 0.15f, 0.86f, 0.11f, 0.92f, 0.88f, 0.08f, 0.84f)
+        val f = scanPhoto("scene1", expected)
+        val bmp = com.naru.scanner.scan.ScanProcessor.decode(ctx, f, 1024)!!
+        val q = com.naru.scanner.scan.DocDetector.detect(bmp, 1024)
+        assertNotNull("detector returned null", q)
+        val pts = q!!.points
+        log("detected " + pts.joinToString { "(%.3f,%.3f)".format(it.x, it.y) })
+        for (i in 0 until 4) {
+            val dx = kotlin.math.abs(pts[i].x - expected[i * 2])
+            val dy = kotlin.math.abs(pts[i].y - expected[i * 2 + 1])
+            assertTrue("corner $i off by ($dx,$dy)", dx < 0.025f && dy < 0.025f)
+        }
+        // ورقة مايلة بزاوية
+        val f2 = scanPhoto("scene2", floatArrayOf(0.20f, 0.08f, 0.95f, 0.22f, 0.80f, 0.95f, 0.05f, 0.80f))
+        val q2 = com.naru.scanner.scan.DocDetector.detect(com.naru.scanner.scan.ScanProcessor.decode(ctx, f2, 1024)!!, 1024)
+        assertNotNull("rotated page not detected", q2)
+        log("detected2 " + q2!!.points.joinToString { "(%.3f,%.3f)".format(it.x, it.y) })
+    }
+
+    @Test
+    fun scanPipelineAllFiltersAndPdf() = runBlocking {
+        com.naru.scanner.scan.ScanSession.clear(ctx)
+        val src = File(com.naru.scanner.scan.ScanSession.dir(ctx), "t1.jpg")
+        scanPhoto("scene3", floatArrayOf(0.12f, 0.15f, 0.86f, 0.11f, 0.92f, 0.88f, 0.08f, 0.84f)).copyTo(src, true)
+        val page = com.naru.scanner.scan.ScanSession.addFile(ctx, src, null)
+        assertTrue(page.detected)
+        val orig = BitmapFactoryCompat.decode(src)
+        TestUtil.shot(ctx, "s00_photo", Bitmap.createScaledBitmap(orig, 900, 1200, true))
+        for (f in com.naru.scanner.settings.ScanFilter.entries) {
+            page.filter = f
+            val t0 = System.currentTimeMillis()
+            val out = com.naru.scanner.scan.ScanProcessor.render(ctx, page, com.naru.scanner.scan.ScanProcessor.fullMaxSide(ctx))!!
+            log("filter ${f.name} ${out.width}x${out.height} in ${System.currentTimeMillis() - t0}ms")
+            TestUtil.shot(ctx, "s1${f.ordinal}_${f.name.lowercase()}", Bitmap.createScaledBitmap(out, 900, (900f * out.height / out.width).toInt(), true))
+            // قص 1:1 من منطقة الكلام عشان نشوف الجودة الحقيقية
+            val cw = (out.width * 0.5f).toInt(); val ch = (out.height * 0.18f).toInt()
+            TestUtil.shot(ctx, "s2${f.ordinal}_${f.name.lowercase()}_crop", Bitmap.createBitmap(out, (out.width * 0.05f).toInt(), (out.height * 0.12f).toInt(), cw, ch))
+            out.recycle()
+        }
+        page.filter = com.naru.scanner.settings.ScanFilter.ENHANCED
+        val pdf = com.naru.scanner.scan.ScanSession.savePdf(ctx, "scan-test") { }
+        assertEquals(1, pages(pdf))
+        PdfOps.open(pdf).use { doc ->
+            val res = doc.getPage(0).resources
+            val x = res.getXObject(res.xObjectNames.first()) as PDImageXObject
+            log("pdf image ${x.width}x${x.height}")
+            assertTrue("scan too small: ${x.width}", x.width > 1400)
+        }
+        pdf.delete()
+        com.naru.scanner.scan.ScanSession.clear(ctx)
+    }
+}
+
+private object BitmapFactoryCompat {
+    fun decode(f: File): Bitmap = android.graphics.BitmapFactory.decodeFile(f.absolutePath)
 }

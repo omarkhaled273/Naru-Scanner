@@ -1,8 +1,9 @@
 package com.naru.scanner.ui
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.automirrored.outlined.BrandingWatermark
+import androidx.compose.material.icons.automirrored.outlined.MergeType
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.ContentCut
@@ -11,27 +12,69 @@ import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.automirrored.outlined.MergeType
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.ViewModule
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.naru.scanner.i18n.Str
 
-enum class Tool(val id: String, val title: String, val subtitle: String, val icon: ImageVector) {
-    SCAN("scan", "مسح مستند", "صوّر أي ورقة وحوّلها PDF", Icons.Outlined.CameraAlt),
-    IMAGES_TO_PDF("images", "صور ← PDF", "حوّل صور المعرض لملف واحد", Icons.Outlined.AddPhotoAlternate),
-    EXTRACT_IMAGES("extract", "استخراج الصور", "الصور الأصلية بنفس جودتها", Icons.Outlined.Collections),
-    PDF_TO_IMAGES("render", "PDF ← صور", "كل صفحة صورة بدقة عالية", Icons.Outlined.Image),
-    EDIT("edit", "كتابة وتوقيع", "ضيف نص أو توقيع أو صورة", Icons.Outlined.Gesture),
-    ORGANIZE("organize", "ترتيب الصفحات", "رتّب ولف واحذف الصفحات", Icons.Outlined.ViewModule),
-    MERGE("merge", "دمج ملفات", "اجمع كذا PDF في ملف واحد", Icons.AutoMirrored.Outlined.MergeType),
-    SPLIT("split", "تقسيم واستخراج", "طلّع صفحات معيّنة أو قسّم الملف", Icons.Outlined.ContentCut),
-    WATERMARK("watermark", "علامة مائية", "اسمك أو شعارك على كل الصفحات", Icons.AutoMirrored.Outlined.BrandingWatermark),
-    PAGE_NUMBERS("numbers", "ترقيم الصفحات", "أرقام عربي أو إنجليزي", Icons.Outlined.FormatListNumbered),
-    COMPRESS("compress", "ضغط PDF", "صغّر حجم الملف", Icons.Outlined.UnfoldLess),
-    PROTECT("protect", "حماية بكلمة سر", "قفل الملف بتشفير AES-256", Icons.Outlined.Lock),
-    UNLOCK("unlock", "إزالة كلمة السر", "افتح الملف المحمي واحفظه عادي", Icons.Outlined.LockOpen);
+enum class ToolCat { CREATE, EDIT, ORGANIZE, SECURE }
+
+enum class Tool(val id: String, val icon: ImageVector, val cat: ToolCat, val tint: Color) {
+    SCAN("scan", Icons.Outlined.CameraAlt, ToolCat.CREATE, Color(0xFFFF7A1A)),
+    IMAGES_TO_PDF("images", Icons.Outlined.AddPhotoAlternate, ToolCat.CREATE, Color(0xFF2F7BFF)),
+    EXTRACT_IMAGES("extract", Icons.Outlined.Collections, ToolCat.CREATE, Color(0xFF12B886)),
+    PDF_TO_IMAGES("render", Icons.Outlined.Image, ToolCat.CREATE, Color(0xFF8B5CF6)),
+    EDIT("edit", Icons.Outlined.Gesture, ToolCat.EDIT, Color(0xFFFF5C8A)),
+    WATERMARK("watermark", Icons.AutoMirrored.Outlined.BrandingWatermark, ToolCat.EDIT, Color(0xFF22C3EE)),
+    PAGE_NUMBERS("numbers", Icons.Outlined.FormatListNumbered, ToolCat.EDIT, Color(0xFFF2A900)),
+    ORGANIZE("organize", Icons.Outlined.ViewModule, ToolCat.ORGANIZE, Color(0xFF6E7BFF)),
+    MERGE("merge", Icons.AutoMirrored.Outlined.MergeType, ToolCat.ORGANIZE, Color(0xFF12B886)),
+    SPLIT("split", Icons.Outlined.ContentCut, ToolCat.ORGANIZE, Color(0xFFFF7A1A)),
+    COMPRESS("compress", Icons.Outlined.UnfoldLess, ToolCat.SECURE, Color(0xFF2F7BFF)),
+    PROTECT("protect", Icons.Outlined.Lock, ToolCat.SECURE, Color(0xFFEF4444)),
+    UNLOCK("unlock", Icons.Outlined.LockOpen, ToolCat.SECURE, Color(0xFF8B5CF6));
+
+    fun title(s: Str): String = when (this) {
+        SCAN -> s.tScan
+        IMAGES_TO_PDF -> s.tImages
+        EXTRACT_IMAGES -> s.tExtract
+        PDF_TO_IMAGES -> s.tRender
+        EDIT -> s.tEdit
+        WATERMARK -> s.tWatermark
+        PAGE_NUMBERS -> s.tNumbers
+        ORGANIZE -> s.tOrganize
+        MERGE -> s.tMerge
+        SPLIT -> s.tSplit
+        COMPRESS -> s.tCompress
+        PROTECT -> s.tProtect
+        UNLOCK -> s.tUnlock
+    }
+
+    fun subtitle(s: Str): String = when (this) {
+        SCAN -> s.tScanSub
+        IMAGES_TO_PDF -> s.tImagesSub
+        EXTRACT_IMAGES -> s.tExtractSub
+        PDF_TO_IMAGES -> s.tRenderSub
+        EDIT -> s.tEditSub
+        WATERMARK -> s.tWatermarkSub
+        PAGE_NUMBERS -> s.tNumbersSub
+        ORGANIZE -> s.tOrganizeSub
+        MERGE -> s.tMergeSub
+        SPLIT -> s.tSplitSub
+        COMPRESS -> s.tCompressSub
+        PROTECT -> s.tProtectSub
+        UNLOCK -> s.tUnlockSub
+    }
 
     companion object {
         fun byId(id: String?): Tool? = entries.firstOrNull { it.id == id }
     }
+}
+
+fun ToolCat.title(s: Str): String = when (this) {
+    ToolCat.CREATE -> s.catCreate
+    ToolCat.EDIT -> s.catEdit
+    ToolCat.ORGANIZE -> s.catOrganize
+    ToolCat.SECURE -> s.catSecure
 }

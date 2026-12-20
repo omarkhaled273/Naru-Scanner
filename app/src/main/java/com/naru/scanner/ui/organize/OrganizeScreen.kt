@@ -4,6 +4,7 @@
 package com.naru.scanner.ui.organize
 
 import androidx.compose.foundation.BorderStroke
+import com.naru.scanner.i18n.LocalStr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.naru.scanner.data.Library
+import com.naru.scanner.data.PublicFolder
 import com.naru.scanner.pdf.PageEntry
 import com.naru.scanner.pdf.PdfOps
 import com.naru.scanner.pdf.PdfSession
@@ -86,22 +88,23 @@ private class Item(val src: Int) {
 @Composable
 fun OrganizeScreen(nav: NavHostController, file: File) {
     val ctx = LocalContext.current
+    val s = LocalStr.current
     val scope = rememberCoroutineScope()
     val session by produceState<Result<PdfSession>?>(null, file.absolutePath) {
         value = runCatching { PdfSession.open(file) }
     }
     DisposableEffect(session) {
-        val s = session?.getOrNull()
-        onDispose { s?.close() }
+        val sx = session?.getOrNull()
+        onDispose { sx?.close() }
     }
     val items = remember { mutableStateListOf<Item>() }
     val selected = remember { mutableStateListOf<Int>() } // src
     var saving by remember { mutableStateOf(false) }
     var askSave by remember { mutableStateOf(false) }
 
-    val s = session?.getOrNull()
-    LaunchedEffect(s) {
-        if (s != null && items.isEmpty()) items.addAll((0 until s.pageCount).map { Item(it) })
+    val sess = session?.getOrNull()
+    LaunchedEffect(sess) {
+        if (sess != null && items.isEmpty()) items.addAll((0 until sess.pageCount).map { Item(it) })
     }
 
     fun rotateSel(d: Int) = items.filter { it.src in selected }.forEach { it.rotate = PdfOps.norm(it.rotate + d) }
@@ -126,17 +129,18 @@ fun OrganizeScreen(nav: NavHostController, file: File) {
     }
 
     fun save(entries: List<PageEntry>, overwrite: Boolean, suffix: String) {
-        if (entries.isEmpty()) { ctx.toast("لازم تسيب صفحة واحدة على الأقل"); return }
+        if (entries.isEmpty()) { ctx.toast(s.keepOne); return }
         saving = true
         scope.launch {
             val out = if (overwrite) file else Library.newFile(ctx, stripPdf(file.name) + " - " + suffix)
             val r = withContext(Dispatchers.IO) { runCatching { PdfOps.organize(file, null, out, entries) } }
             saving = false
             if (r.isSuccess) {
-                ctx.toast("اتحفظ")
+                ctx.toast(s.saved)
+                PublicFolder.syncAsync(ctx)
                 nav.openResult(out)
             } else {
-                ctx.toast("حصلت مشكلة: ${r.exceptionOrNull()?.message ?: ""}")
+                ctx.toast(s.problemWith(r.exceptionOrNull()?.message ?: ""))
             }
         }
     }
@@ -144,16 +148,16 @@ fun OrganizeScreen(nav: NavHostController, file: File) {
     Scaffold(
         topBar = {
             NaruTopBar(
-                title = "ترتيب الصفحات",
-                subtitle = if (selected.isEmpty()) "${items.size} صفحة • دوس على صفحة عشان تحددها" else "محدد ${selected.size}",
+                title = s.tOrganize,
+                subtitle = if (selected.isEmpty()) s.pages(items.size) + " • " + s.organizeHint else s.selected(selected.size),
                 onBack = { nav.popBackStack() },
             ) {
                 IconButton(onClick = {
                     if (selected.size == items.size) selected.clear()
                     else { selected.clear(); selected.addAll(items.map { it.src }) }
-                }) { Icon(Icons.Outlined.SelectAll, "تحديد الكل") }
+                }) { Icon(Icons.Outlined.SelectAll, s.selectAll) }
                 TextButton(onClick = { askSave = true }, enabled = items.isNotEmpty() && !saving) {
-                    Text("حفظ", fontWeight = FontWeight.Bold)
+                    Text(s.save, fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -164,14 +168,14 @@ fun OrganizeScreen(nav: NavHostController, file: File) {
                         Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        BarAction("لف شمال", Icons.Outlined.RotateLeft) { rotateSel(-90) }
-                        BarAction("لف يمين", Icons.Outlined.RotateRight) { rotateSel(90) }
-                        BarAction("قبل", Icons.AutoMirrored.Filled.ArrowBack) { moveSel(-1) }
-                        BarAction("بعد", Icons.AutoMirrored.Filled.ArrowForward) { moveSel(1) }
-                        BarAction("استخراج", Icons.Outlined.ContentCut) {
-                            save(items.filter { it.src in selected }.map { PageEntry(it.src, it.rotate) }, false, "صفحات مختارة")
+                        BarAction(s.rotateLeft, Icons.Outlined.RotateLeft) { rotateSel(-90) }
+                        BarAction(s.rotateRight, Icons.Outlined.RotateRight) { rotateSel(90) }
+                        BarAction(s.moveBefore, Icons.AutoMirrored.Filled.ArrowBack) { moveSel(-1) }
+                        BarAction(s.moveAfter, Icons.AutoMirrored.Filled.ArrowForward) { moveSel(1) }
+                        BarAction(s.extract, Icons.Outlined.ContentCut) {
+                            save(items.filter { it.src in selected }.map { PageEntry(it.src, it.rotate) }, false, s.sufSelected)
                         }
-                        BarAction("حذف", Icons.Outlined.Delete, MaterialTheme.colorScheme.error) { deleteSel() }
+                        BarAction(s.delete, Icons.Outlined.Delete, MaterialTheme.colorScheme.error) { deleteSel() }
                     }
                 }
             }
@@ -180,8 +184,8 @@ fun OrganizeScreen(nav: NavHostController, file: File) {
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
                 session == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                s == null -> Box(Modifier.align(Alignment.Center)) {
-                    EmptyState("مقدرتش أفتح الملف", "لو الملف محمي بكلمة سر، شيلها الأول من أداة «إزالة كلمة السر».")
+                sess == null -> Box(Modifier.align(Alignment.Center)) {
+                    EmptyState(s.cantOpen, s.cantOpenLocked)
                 }
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
@@ -192,7 +196,7 @@ fun OrganizeScreen(nav: NavHostController, file: File) {
                 ) {
                     itemsIndexed(items, key = { _, it -> it.src }) { index, item ->
                         PageTile(
-                            session = s,
+                            session = sess,
                             item = item,
                             position = index + 1,
                             selected = item.src in selected,
@@ -207,27 +211,28 @@ fun OrganizeScreen(nav: NavHostController, file: File) {
     if (askSave) {
         AlertDialog(
             onDismissRequest = { askSave = false },
-            title = { Text("حفظ التعديلات") },
-            text = { Text("تحب تحفظ نسخة جديدة ولا تستبدل الملف الأصلي؟") },
+            title = { Text(s.saveChanges) },
+            text = { Text(s.saveChangesBody) },
             confirmButton = {
                 TextButton(onClick = {
                     askSave = false
-                    save(items.map { PageEntry(it.src, it.rotate) }, false, "مرتب")
-                }) { Text("نسخة جديدة") }
+                    save(items.map { PageEntry(it.src, it.rotate) }, false, s.sufOrganized)
+                }) { Text(s.newCopy) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     askSave = false
-                    save(items.map { PageEntry(it.src, it.rotate) }, Library.isInLibrary(ctx, file), "مرتب")
-                }) { Text("استبدال الأصلي") }
+                    save(items.map { PageEntry(it.src, it.rotate) }, Library.isInLibrary(ctx, file), s.sufOrganized)
+                }) { Text(s.replaceOriginal) }
             },
         )
     }
-    if (saving) ProgressDialog("بحفظ…", null)
+    if (saving) ProgressDialog(s.saving, null)
 }
 
 @Composable
 private fun PageTile(session: PdfSession, item: Item, position: Int, selected: Boolean, onClick: () -> Unit) {
+    val s = LocalStr.current
     val bmp by produceState<android.graphics.Bitmap?>(null, item.src) {
         value = session.render(item.src, 300)
     }
@@ -263,7 +268,7 @@ private fun PageTile(session: PdfSession, item: Item, position: Int, selected: B
             }
         }
         Text(
-            if (position != item.src + 1) "$position  (كانت ${item.src + 1})" else "$position",
+            if (position != item.src + 1) "$position  (${s.wasPage(item.src + 1)})" else "$position",
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),

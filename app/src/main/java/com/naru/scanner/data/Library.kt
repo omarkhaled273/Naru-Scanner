@@ -2,6 +2,7 @@ package com.naru.scanner.data
 
 import android.content.Context
 import android.net.Uri
+import com.naru.scanner.settings.Prefs
 import com.naru.scanner.util.copyUriToFile
 import com.naru.scanner.util.displayName
 import com.naru.scanner.util.stripPdf
@@ -25,7 +26,7 @@ object Library {
             .replace(Regex("\\s+"), " ")
             .trim()
             .trimEnd('.')
-        return (if (n.length > 90) n.take(90).trim() else n).ifBlank { "مستند" }
+        return (if (n.length > 90) n.take(90).trim() else n).ifBlank { if (Prefs.isArabic) "مستند" else "Document" }
     }
 
     /** اسم ملف جديد مش مستخدم في المكتبة. */
@@ -49,7 +50,7 @@ object Library {
 
     /** ينسخ PDF من الجهاز للمكتبة. */
     fun importUri(ctx: Context, uri: Uri): File {
-        val name = ctx.displayName(uri)?.let { stripPdf(it) } ?: "مستند"
+        val name = ctx.displayName(uri)?.let { stripPdf(it) } ?: if (Prefs.isArabic) "مستند" else "Document"
         val f = newFile(ctx, name)
         try {
             ctx.copyUriToFile(uri, f)
@@ -63,7 +64,7 @@ object Library {
     /** ينسخ PDF من الجهاز لمكان مؤقت (للأدوات، من غير ما يتضاف للمكتبة). */
     fun pickToWork(ctx: Context, uri: Uri): File {
         val dir = File(workDir(ctx), "picked").also { it.mkdirs() }
-        val name = ctx.displayName(uri)?.let { stripPdf(it) } ?: "ملف"
+        val name = ctx.displayName(uri)?.let { stripPdf(it) } ?: "file"
         val f = newFile(ctx, name, dir)
         ctx.copyUriToFile(uri, f)
         return f

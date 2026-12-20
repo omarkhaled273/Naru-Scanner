@@ -1,0 +1,508 @@
+package com.naru.scanner.scan
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.PointF
+import android.util.Size
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FlashOff
+import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.navigation.NavHostController
+import com.naru.scanner.i18n.LocalStr
+import com.naru.scanner.settings.Prefs
+import com.naru.scanner.ui.common.ConfirmDialog
+import com.naru.scanner.util.toast
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.concurrent.Executors
+
+private fun rotateQuad(q: Quad, deg: Int): Quad {
+    fun r(p: PointF): PointF = when (deg) {
+        90 -> PointF(1f - p.y, p.x)
+        180 -> PointF(1f - p.x, 1f - p.y)
+        270 -> PointF(p.y, 1f - p.x)
+        else -> PointF(p.x, p.y)
+    }
+    return Quad.ordered(q.points.map { r(it) })
+}
+
+private fun blend(a: Quad, b: Quad, t: Float): Quad {
+    fun m(p: PointF, q: PointF) = PointF(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t)
+    return Quad(m(a.tl, b.tl), m(a.tr, b.tr), m(a.br, b.br), m(a.bl, b.bl))
+}
+
+@Composable
+fun CameraScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    val s = LocalStr.current
+    var granted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
+
+    if (!granted) {
+        Box(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(s.cameraPermission, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
+                Button(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text(s.grantPermission) }
+                IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Outlined.Close, s.back, tint = Color.White) }
+            }
+        }
+        return
+    }
+    CameraContent(nav)
+}
+
+@Composable
+private fun CameraContent(nav: NavHostController) {
+    val ctx = LocalContext.current
+    val s = LocalStr.current
+    val lifecycle = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val main = remember { ContextCompat.getMainExecutor(ctx) }
+
+    val previewView = remember {
+        PreviewView(ctx).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+    val ratio43 = remember {
+        ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()
+    }
+    val capture = remember {
+        ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            .setJpegQuality(100)
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                    .build(),
+            )
+            .build()
+    }
+    val analysis = remember {
+        ImageAnalysis.Builder()
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                    .build(),
+            )
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+    }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var torch by remember { mutableStateOf(false) }
+    var auto by remember { mutableStateOf(Prefs.autoCapture) }
+    var busy by remember { mutableStateOf(false) }
+    var liveQuad by remember { mutableStateOf<Quad?>(null) }
+    var frameAspect by remember { mutableFloatStateOf(0.75f) }
+    var stableSince by remember { mutableLongStateOf(0L) }
+    var cooldownUntil by remember { mutableLongStateOf(0L) }
+    var autoProgress by remember { mutableFloatStateOf(0f) }
+    var focusPoint by remember { mutableStateOf<Offset?>(null) }
+    var askDiscard by remember { mutableStateOf(false) }
+    val flash = remember { Animatable(0f) }
+    val pages = ScanSession.pages
+
+    fun takePicture() {
+        if (busy) return
+        busy = true
+        autoProgress = 0f
+        val hint = liveQuad
+        val f = File(ScanSession.dir(ctx), "cap_" + System.currentTimeMillis() + ".jpg")
+        scope.launch { flash.snapTo(0.85f); flash.animateTo(0f, tween(380)) }
+        capture.takePicture(
+            ImageCapture.OutputFileOptions.Builder(f).build(),
+            main,
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    scope.launch {
+                        val wasRetake = ScanSession.retakeId != null
+                        runCatching { ScanSession.addFile(ctx, f, hint) }
+                        busy = false
+                        cooldownUntil = System.currentTimeMillis() + 2200
+                        stableSince = 0L
+                        if (wasRetake) nav.popBackStack()
+                    }
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    busy = false
+                    ctx.toast(s.noCamera)
+                }
+            },
+        )
+    }
+
+    fun onFrame(q: Quad?, aspect: Float) {
+        frameAspect = aspect
+        val prev = liveQuad
+        liveQuad = when {
+            q == null -> null
+            prev == null -> q
+            q.maxDelta(prev) > 0.08f -> q
+            else -> blend(prev, q, 0.45f)
+        }
+        val now = System.currentTimeMillis()
+        if (q != null && prev != null && q.maxDelta(prev) < 0.018f) {
+            if (stableSince == 0L) stableSince = now
+        } else {
+            stableSince = 0L
+        }
+        val canAuto = auto && !busy && now > cooldownUntil && stableSince > 0L
+        autoProgress = if (canAuto) ((now - stableSince) / 1300f).coerceIn(0f, 1f) else 0f
+        if (canAuto && autoProgress >= 1f) takePicture()
+    }
+
+    DisposableEffect(lifecycle) {
+        val executor = Executors.newSingleThreadExecutor()
+        analysis.setAnalyzer(executor) { image ->
+            try {
+                val plane = image.planes[0]
+                val buf = plane.buffer
+                val bytes = ByteArray(buf.remaining())
+                buf.get(bytes)
+                val step = if (image.width >= 1000) 4 else 2
+                val q = DocDetector.detectLuma(bytes, image.width, image.height, plane.rowStride, step)
+                val rot = image.imageInfo.rotationDegrees
+                val rq = q?.let { rotateQuad(it, rot) }
+                val aspect = if (rot % 180 == 0) image.width.toFloat() / image.height else image.height.toFloat() / image.width
+                main.execute { onFrame(rq, aspect) }
+            } catch (t: Throwable) {
+                // نتجاهل الفريم
+            } finally {
+                image.close()
+            }
+        }
+        val future = ProcessCameraProvider.getInstance(ctx)
+        var provider: ProcessCameraProvider? = null
+        future.addListener({
+            runCatching {
+                val p = future.get()
+                provider = p
+                val preview = Preview.Builder().setResolutionSelector(ratio43).build()
+                preview.setSurfaceProvider(previewView.surfaceProvider)
+                p.unbindAll()
+                camera = p.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis)
+            }.onFailure { ctx.toast(s.noCamera) }
+        }, main)
+        onDispose {
+            runCatching { provider?.unbindAll() }
+            analysis.clearAnalyzer()
+            executor.shutdown()
+        }
+    }
+
+    LaunchedEffect(focusPoint) {
+        if (focusPoint != null) {
+            kotlinx.coroutines.delay(900)
+            focusPoint = null
+        }
+    }
+
+    BackHandler(enabled = pages.isNotEmpty() && ScanSession.retakeId == null) { askDiscard = true }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+
+        // حدود الورقة لايف
+        val accent = MaterialTheme.colorScheme.primary
+        val detectedAlpha by animateFloatAsState(if (liveQuad != null) 1f else 0f, tween(220), label = "q")
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(camera) {
+                    detectTapGestures { pos ->
+                        val cam = camera ?: return@detectTapGestures
+                        val point = previewView.meteringPointFactory.createPoint(pos.x, pos.y)
+                        cam.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+                        focusPoint = pos
+                    }
+                },
+        ) {
+            val q = liveQuad
+            if (q != null && detectedAlpha > 0f) {
+                val vw = size.width
+                val vh = size.height
+                val dispW: Float
+                val dispH: Float
+                if (vw / vh > frameAspect) { dispW = vw; dispH = vw / frameAspect } else { dispH = vh; dispW = vh * frameAspect }
+                val ox = (vw - dispW) / 2f
+                val oy = (vh - dispH) / 2f
+                val pts = q.points.map { Offset(ox + it.x * dispW, oy + it.y * dispH) }
+                val path = Path().apply {
+                    moveTo(pts[0].x, pts[0].y)
+                    for (i in 1 until 4) lineTo(pts[i].x, pts[i].y)
+                    close()
+                }
+                drawPath(path, accent.copy(alpha = 0.22f * detectedAlpha))
+                drawPath(path, accent.copy(alpha = detectedAlpha), style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                pts.forEach {
+                    drawCircle(Color.White.copy(alpha = detectedAlpha), radius = 7.dp.toPx(), center = it)
+                    drawCircle(accent.copy(alpha = detectedAlpha), radius = 4.5.dp.toPx(), center = it)
+                }
+            }
+            focusPoint?.let {
+                drawCircle(Color.White, radius = 34.dp.toPx(), center = it, style = Stroke(width = 2.dp.toPx()))
+            }
+        }
+
+        // فلاش الالتقاط
+        if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
+
+        // الشريط العلوي
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassButton(onClick = { if (pages.isNotEmpty() && ScanSession.retakeId == null) askDiscard = true else nav.popBackStack() }) {
+                Icon(Icons.Outlined.Close, s.back, tint = Color.White)
+            }
+            Spacer(Modifier.weight(1f))
+            GlassPill(onClick = { auto = !auto; Prefs.autoCapture = auto }) {
+                Icon(if (auto) Icons.Outlined.AutoAwesome else Icons.Outlined.TouchApp, null, tint = if (auto) accent else Color.White, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (auto) s.auto else s.manual, color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+            Spacer(Modifier.width(8.dp))
+            GlassButton(onClick = {
+                torch = !torch
+                camera?.cameraControl?.enableTorch(torch)
+            }) {
+                Icon(if (torch) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff, s.flash, tint = if (torch) accent else Color.White)
+            }
+        }
+
+        // حالة الاكتشاف
+        val status = when {
+            busy -> s.capturing
+            liveQuad == null -> s.detecting
+            auto && autoProgress > 0f -> s.holdSteady
+            else -> s.pageFound
+        }
+        Surface(
+            color = Color.Black.copy(alpha = 0.55f),
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp),
+        ) {
+            Text(status, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+
+        // الأزرار تحت
+        BottomControls(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            busy = busy,
+            autoProgress = autoProgress,
+            onShutter = { takePicture() },
+            onGalleryPicked = { uris ->
+                if (uris.isNotEmpty()) scope.launch {
+                    busy = true
+                    uris.forEach { ScanSession.addUri(ctx, it) }
+                    busy = false
+                    if (ScanSession.retakeId == null) nav.navigate("review") else nav.popBackStack()
+                }
+            },
+            onReview = { if (pages.isNotEmpty()) nav.navigate("review") },
+        )
+    }
+
+    if (askDiscard) {
+        ConfirmDialog(
+            title = s.discardScanTitle, text = s.discardScanBody, confirm = s.discard, destructive = true,
+            onConfirm = { askDiscard = false; ScanSession.clear(ctx); nav.popBackStack() },
+            onDismiss = { askDiscard = false },
+        )
+    }
+}
+
+@Composable
+private fun BottomControls(
+    modifier: Modifier,
+    busy: Boolean,
+    autoProgress: Float,
+    onShutter: () -> Unit,
+    onGalleryPicked: (List<android.net.Uri>) -> Unit,
+    onReview: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val s = LocalStr.current
+    val pages = ScanSession.pages
+    val accent = MaterialTheme.colorScheme.primary
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { onGalleryPicked(it) }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
+            .navigationBarsPadding()
+            .padding(top = 28.dp, bottom = 22.dp, start = 28.dp, end = 28.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
+                GlassButton(size = 52, onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                    Icon(Icons.Outlined.PhotoLibrary, s.gallery, tint = Color.White)
+                }
+                Text(s.gallery, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            // زرار التصوير + حلقة التقاط تلقائي
+            Box(
+                Modifier.size(84.dp).clip(CircleShape).clickable(enabled = !busy, onClick = onShutter),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawCircle(Color.White, radius = size.minDimension / 2f - 3.dp.toPx(), style = Stroke(width = 4.dp.toPx()))
+                    if (autoProgress > 0f) {
+                        drawArc(
+                            accent, startAngle = -90f, sweepAngle = 360f * autoProgress, useCenter = false,
+                            style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                    }
+                }
+                Box(Modifier.size(64.dp).clip(CircleShape).background(if (busy) Color.White.copy(alpha = 0.5f) else Color.White))
+                if (busy) CircularProgressIndicator(Modifier.size(28.dp), color = accent, strokeWidth = 3.dp)
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.width(72.dp), contentAlignment = Alignment.Center) {
+                val last = pages.lastOrNull()
+                AnimatedVisibility(visible = last != null, enter = scaleIn() + fadeIn(), exit = fadeOut()) {
+                    if (last != null) {
+                        val thumb by produceState<android.graphics.Bitmap?>(null, last.id) {
+                            value = ScanSession.preview(ctx, last, 220)
+                        }
+                        Box(Modifier.clickable(onClick = onReview)) {
+                            Box(
+                                Modifier
+                                    .size(56.dp, 70.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(2.dp, Color.White, RoundedCornerShape(10.dp))
+                                    .background(Color.DarkGray),
+                            ) {
+                                thumb?.let {
+                                    Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                }
+                            }
+                            Surface(
+                                color = accent, shape = CircleShape,
+                                modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp),
+                            ) {
+                                Text(
+                                    "${pages.size}",
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GlassButton(size: Int = 44, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+fun GlassPill(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { content() }
+}

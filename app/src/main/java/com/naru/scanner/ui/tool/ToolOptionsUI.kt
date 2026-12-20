@@ -1,6 +1,7 @@
 package com.naru.scanner.ui.tool
 
 import androidx.compose.foundation.layout.Arrangement
+import com.naru.scanner.i18n.LocalStr
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,56 +35,57 @@ import com.naru.scanner.ui.common.SectionCard
 
 @Composable
 fun ToolOptionsUI(tool: Tool, o: ToolOptions) {
+    val s = LocalStr.current
     when (tool) {
         Tool.IMAGES_TO_PDF -> {
-            SectionCard("مقاس الصفحة") {
-                ChoiceChips(listOf(PageFit.IMAGE to "على قد الصورة", PageFit.A4 to "A4"), o.fit) { o.fit = it }
-                Hint("الصور JPEG بتتحط زي ما هي من غير أي ضغط، فالجودة بتفضل 100%.")
+            SectionCard(s.pageSize) {
+                ChoiceChips(listOf(PageFit.IMAGE to s.fitImage, PageFit.A4 to "A4"), o.fit) { o.fit = it }
+                Hint(s.jpegKept)
             }
-            NameField(o, "اسم الملف (اختياري)")
+            NameField(o, s.fileNameOpt)
         }
 
         Tool.EXTRACT_IMAGES, Tool.PDF_TO_IMAGES -> {
-            SectionCard("طريقة الاستخراج") {
+            SectionCard(s.extractMethod) {
                 RadioLine(
                     selected = o.extractMode == ExtractMode.ORIGINAL,
-                    title = "الصور الأصلية (أعلى جودة)",
-                    body = "بيطلّع الصور المتخزنة جوه الملف بنفس دقتها بالظبط. صور JPEG بتتنسخ بايت ببايت من غير أي فقد.",
+                    title = s.origImages,
+                    body = s.origImagesBody,
                 ) { o.extractMode = ExtractMode.ORIGINAL }
                 RadioLine(
                     selected = o.extractMode == ExtractMode.PAGES,
-                    title = "كل صفحة كصورة",
-                    body = "بيصوّر كل صفحة بالكامل (نص + صور) بالدقة اللي تختارها.",
+                    title = s.pageImages,
+                    body = s.pageImagesBody,
                 ) { o.extractMode = ExtractMode.PAGES }
             }
             if (o.extractMode == ExtractMode.ORIGINAL) {
                 SectionCard {
-                    LabeledRow("تجاهل الصور الصغيرة (أيقونات وخطوط)") {
+                    LabeledRow(s.skipSmall) {
                         Checkbox(checked = o.skipSmall, onCheckedChange = { o.skipSmall = it })
                     }
                 }
             } else {
-                SectionCard("الدقة") {
+                SectionCard(s.resolution) {
                     ChoiceChips(
-                        listOf(150 to "150 DPI", 300 to "300 DPI", 450 to "450 DPI", 600 to "600 DPI (أعلى)"),
+                        listOf(150 to "150 DPI", 300 to "300 DPI", 450 to "450 DPI", 600 to s.dpiMax),
                         o.dpi,
                     ) { o.dpi = it }
-                    Hint("300 مناسبة للطباعة. 600 أعلى جودة بس الصور بتبقى كبيرة.")
+                    Hint(s.dpiHint)
                 }
-                SectionCard("الصيغة") {
-                    ChoiceChips(listOf(ImgFormat.PNG to "PNG (من غير فقد)", ImgFormat.JPEG to "JPG (حجم أصغر)"), o.format) { o.format = it }
+                SectionCard(s.format) {
+                    ChoiceChips(listOf(ImgFormat.PNG to s.pngLossless, ImgFormat.JPEG to s.jpgSmaller), o.format) { o.format = it }
                 }
             }
         }
 
-        Tool.MERGE -> NameField(o, "اسم الملف الجديد (اختياري)")
+        Tool.MERGE -> NameField(o, s.newFileName)
 
         Tool.SPLIT -> {
-            SectionCard("الطريقة") {
-                RadioLine(o.splitMode == SplitMode.RANGES, "استخراج صفحات معيّنة", "مثلاً 1-3, 5, 8-10 في ملف واحد") {
+            SectionCard(s.method) {
+                RadioLine(o.splitMode == SplitMode.RANGES, s.extractPages, s.extractPagesBody) {
                     o.splitMode = SplitMode.RANGES
                 }
-                RadioLine(o.splitMode == SplitMode.EVERY, "تقسيم كل كام صفحة", "مثلاً كل صفحة في ملف لوحدها") {
+                RadioLine(o.splitMode == SplitMode.EVERY, s.splitEvery, s.splitEveryBody) {
                     o.splitMode = SplitMode.EVERY
                 }
             }
@@ -92,7 +94,7 @@ fun ToolOptionsUI(tool: Tool, o: ToolOptions) {
                     OutlinedTextField(
                         value = o.ranges,
                         onValueChange = { o.ranges = it },
-                        label = { Text("أرقام الصفحات") },
+                        label = { Text(s.pageNumbersLabel) },
                         placeholder = { Text("1-3, 5, 8-10") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -101,83 +103,83 @@ fun ToolOptionsUI(tool: Tool, o: ToolOptions) {
                     OutlinedTextField(
                         value = o.everyN,
                         onValueChange = { o.everyN = it },
-                        label = { Text("عدد الصفحات في كل ملف") },
+                        label = { Text(s.pagesPerFile) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (o.pageCount > 0) Hint("الملف فيه ${o.pageCount} صفحة.")
+                if (o.pageCount > 0) Hint(s.fileHasPages(o.pageCount))
             }
         }
 
         Tool.WATERMARK -> {
-            SectionCard("نص العلامة") {
+            SectionCard(s.watermarkText) {
                 OutlinedTextField(
                     value = o.wmText,
                     onValueChange = { o.wmText = it },
-                    placeholder = { Text("مثلاً: سري • اسمك • اسم شركتك") },
+                    placeholder = { Text(s.watermarkHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ColorRow(InkColors, o.wmColor) { o.wmColor = it }
             }
-            SectionCard("الشكل") {
-                SliderRow("الشفافية", o.wmOpacity, 0.08f..0.8f, "${(o.wmOpacity * 100).toInt()}%") { o.wmOpacity = it }
-                SliderRow("الحجم", o.wmSize, 0.3f..1.2f, "${(o.wmSize * 100).toInt()}%") { o.wmSize = it }
-                ChoiceChips(listOf(45f to "مايل", 0f to "عادي", 90f to "رأسي"), o.wmAngle) { o.wmAngle = it }
+            SectionCard(s.look) {
+                SliderRow(s.opacity, o.wmOpacity, 0.08f..0.8f, "${(o.wmOpacity * 100).toInt()}%") { o.wmOpacity = it }
+                SliderRow(s.size, o.wmSize, 0.3f..1.2f, "${(o.wmSize * 100).toInt()}%") { o.wmSize = it }
+                ChoiceChips(listOf(45f to s.diagonal, 0f to s.horizontal, 90f to s.vertical), o.wmAngle) { o.wmAngle = it }
             }
         }
 
         Tool.PAGE_NUMBERS -> {
-            SectionCard("المكان") {
+            SectionCard(s.position) {
                 ChoiceChips(
                     listOf(
-                        NumPos.BOTTOM_CENTER to "تحت في النص",
-                        NumPos.BOTTOM_RIGHT to "تحت يمين",
-                        NumPos.BOTTOM_LEFT to "تحت شمال",
-                        NumPos.TOP_CENTER to "فوق في النص",
+                        NumPos.BOTTOM_CENTER to s.bottomCenter,
+                        NumPos.BOTTOM_RIGHT to s.bottomRight,
+                        NumPos.BOTTOM_LEFT to s.bottomLeft,
+                        NumPos.TOP_CENTER to s.topCenter,
                     ),
                     o.numPos,
                 ) { o.numPos = it }
             }
-            SectionCard("الشكل") {
-                ChoiceChips(listOf(0 to "1", 1 to "1 / 10", 2 to "صفحة 1 من 10"), o.numStyle) { o.numStyle = it }
-                LabeledRow("أرقام عربي (١ ٢ ٣)") { Switch(checked = o.arabicDigits, onCheckedChange = { o.arabicDigits = it }) }
-                SliderRow("حجم الرقم", o.numSize, 8f..20f, "${o.numSize.toInt()}") { o.numSize = it }
-                Hint("مثال: ${o.numberLabel(3, 12)}")
+            SectionCard(s.look) {
+                ChoiceChips(listOf(0 to "1", 1 to "1 / 10", 2 to s.pageWord(1, 10)), o.numStyle) { o.numStyle = it }
+                LabeledRow(s.arabicDigits) { Switch(checked = o.arabicDigits, onCheckedChange = { o.arabicDigits = it }) }
+                SliderRow(s.numberSize, o.numSize, 8f..20f, "${o.numSize.toInt()}") { o.numSize = it }
+                Hint(s.example(o.numberLabel(3, 12)))
             }
         }
 
         Tool.COMPRESS -> {
-            SectionCard("درجة الضغط") {
+            SectionCard(s.level) {
                 ChoiceChips(
-                    listOf(CompressLevel.LIGHT to "خفيف", CompressLevel.MEDIUM to "متوسط", CompressLevel.STRONG to "قوي"),
+                    listOf(CompressLevel.LIGHT to s.light, CompressLevel.MEDIUM to s.medium, CompressLevel.STRONG to s.strong),
                     o.level,
                 ) { o.level = it }
                 Hint(
                     when (o.level) {
-                        CompressLevel.LIGHT -> "جودة عالية جداً وتصغير بسيط."
-                        CompressLevel.MEDIUM -> "أنسب اختيار: الصور واضحة والحجم أصغر بكتير."
-                        CompressLevel.STRONG -> "أصغر حجم ممكن، مناسب للإرسال على واتساب والإيميل."
+                        CompressLevel.LIGHT -> s.lightHint
+                        CompressLevel.MEDIUM -> s.mediumHint
+                        CompressLevel.STRONG -> s.strongHint
                     },
                 )
-                Hint("الضغط بيأثر على الصور اللي جوه الملف بس، النص بيفضل زي ما هو.")
+                Hint(s.compressNote)
             }
         }
 
         Tool.PROTECT -> {
-            SectionCard("كلمة السر") {
-                PasswordField(o.pw1, "كلمة السر") { o.pw1 = it }
-                PasswordField(o.pw2, "اكتبها تاني") { o.pw2 = it }
-                Hint("لو نسيت كلمة السر مش هينفع الملف يتفتح تاني، فاكتبها في مكان آمن.")
+            SectionCard(s.password) {
+                PasswordField(o.pw1, s.password) { o.pw1 = it }
+                PasswordField(o.pw2, s.confirmPassword) { o.pw2 = it }
+                Hint(s.forgetWarning)
             }
         }
 
         Tool.UNLOCK -> {
-            SectionCard("كلمة السر الحالية") {
-                PasswordField(o.unlockPw, "كلمة السر") { o.unlockPw = it }
-                Hint("لازم تكون عارف كلمة السر. لو الملف عليه قيود بس (طباعة/نسخ) سيبها فاضية.")
+            SectionCard(s.currentPassword) {
+                PasswordField(o.unlockPw, s.password) { o.unlockPw = it }
+                Hint(s.unlockHint)
             }
         }
 

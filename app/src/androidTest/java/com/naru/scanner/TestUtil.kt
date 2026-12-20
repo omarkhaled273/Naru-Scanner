@@ -48,6 +48,38 @@ object TestUtil {
         return b
     }
 
+    /**
+     * صورة "مصوّرة" واقعية: ورقة على مكتب خشب بمنظور مايل وضل.
+     * corners = TL,TR,BR,BL نسبي (8 أرقام).
+     */
+    fun scenePhoto(page: Bitmap, w: Int, h: Int, corners: FloatArray, shadow: Boolean = true): Bitmap {
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), Color.rgb(112, 72, 42), Color.rgb(158, 108, 66), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        p.shader = null
+        for (i in 0 until 80) {
+            p.color = Color.argb(28 + (i * 37) % 30, 50, 25, 8)
+            val y = i * h / 80f + (i * 13) % 9
+            c.drawRect(0f, y, w.toFloat(), y + 3f + (i % 4), p)
+        }
+        val m = android.graphics.Matrix()
+        val dst = FloatArray(8) { if (it % 2 == 0) corners[it] * w else corners[it] * h }
+        m.setPolyToPoly(
+            floatArrayOf(0f, 0f, page.width.toFloat(), 0f, page.width.toFloat(), page.height.toFloat(), 0f, page.height.toFloat()), 0,
+            dst, 0, 4,
+        )
+        c.drawBitmap(page, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        if (shadow) {
+            p.shader = android.graphics.RadialGradient(
+                w * 0.25f, h * 0.15f, w * 1.1f, Color.argb(0, 0, 0, 0), Color.argb(110, 0, 0, 0), Shader.TileMode.CLAMP,
+            )
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        }
+        return b
+    }
+
     fun noisy(w: Int, h: Int): Bitmap {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val px = IntArray(w * h)

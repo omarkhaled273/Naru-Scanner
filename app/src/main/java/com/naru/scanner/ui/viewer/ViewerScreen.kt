@@ -1,6 +1,7 @@
 package com.naru.scanner.ui.viewer
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import com.naru.scanner.i18n.LocalStr
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -95,6 +96,7 @@ private sealed interface OpenState {
 @Composable
 fun ViewerScreen(nav: NavHostController, file: File) {
     val ctx = LocalContext.current
+    val s = LocalStr.current
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
 
@@ -109,14 +111,14 @@ fun ViewerScreen(nav: NavHostController, file: File) {
         }
     }
     DisposableEffect(state) {
-        val s = state
-        onDispose { if (s is OpenState.Ready) s.session.close() }
+        val st = state
+        onDispose { if (st is OpenState.Ready) st.session.close() }
     }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) scope.launch {
             val ok = withContext(Dispatchers.IO) { runCatching { ctx.copyFileToUri(file, uri) }.isSuccess }
-            ctx.toast(if (ok) "اتحفظ على الجهاز" else "مقدرتش أحفظ الملف")
+            ctx.toast(if (ok) s.savedToDevice else s.cantSave)
         }
     }
 
@@ -126,45 +128,45 @@ fun ViewerScreen(nav: NavHostController, file: File) {
         topBar = {
             NaruTopBar(
                 title = stripPdf(file.name),
-                subtitle = pageCount?.let { "$it صفحة" },
+                subtitle = pageCount?.let { s.pages(it) },
                 onBack = { nav.popBackStack() },
             ) {
-                IconButton(onClick = { ctx.shareFiles(listOf(file)) }) { Icon(Icons.Outlined.Share, "مشاركة") }
+                IconButton(onClick = { ctx.shareFiles(listOf(file)) }) { Icon(Icons.Outlined.Share, s.share) }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "المزيد") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, s.more) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         fun go(t: Tool) { menu = false; nav.openTool(t, file) }
-                        MenuItem("حفظ على الجهاز", Icons.Outlined.SaveAlt) { menu = false; exportLauncher.launch(file.name) }
+                        MenuItem(s.saveToDevice, Icons.Outlined.SaveAlt) { menu = false; exportLauncher.launch(file.name) }
                         HorizontalDivider()
-                        MenuItem("كتابة وتوقيع", Icons.Outlined.Gesture) { go(Tool.EDIT) }
-                        MenuItem("ترتيب الصفحات", Icons.Outlined.ViewModule) { go(Tool.ORGANIZE) }
-                        MenuItem("استخراج الصور", Icons.Outlined.Collections) { go(Tool.EXTRACT_IMAGES) }
-                        MenuItem("تحويل لصور", Icons.Outlined.Image) { go(Tool.PDF_TO_IMAGES) }
-                        MenuItem("تقسيم واستخراج", Icons.Outlined.ContentCut) { go(Tool.SPLIT) }
-                        MenuItem("علامة مائية", Icons.AutoMirrored.Outlined.BrandingWatermark) { go(Tool.WATERMARK) }
-                        MenuItem("ترقيم الصفحات", Icons.Outlined.FormatListNumbered) { go(Tool.PAGE_NUMBERS) }
-                        MenuItem("ضغط", Icons.Outlined.UnfoldLess) { go(Tool.COMPRESS) }
-                        MenuItem("حماية بكلمة سر", Icons.Outlined.Lock) { go(Tool.PROTECT) }
+                        MenuItem(s.tEdit, Icons.Outlined.Gesture) { go(Tool.EDIT) }
+                        MenuItem(s.tOrganize, Icons.Outlined.ViewModule) { go(Tool.ORGANIZE) }
+                        MenuItem(s.tExtract, Icons.Outlined.Collections) { go(Tool.EXTRACT_IMAGES) }
+                        MenuItem(s.toImages, Icons.Outlined.Image) { go(Tool.PDF_TO_IMAGES) }
+                        MenuItem(s.tSplit, Icons.Outlined.ContentCut) { go(Tool.SPLIT) }
+                        MenuItem(s.tWatermark, Icons.AutoMirrored.Outlined.BrandingWatermark) { go(Tool.WATERMARK) }
+                        MenuItem(s.tNumbers, Icons.Outlined.FormatListNumbered) { go(Tool.PAGE_NUMBERS) }
+                        MenuItem(s.compress, Icons.Outlined.UnfoldLess) { go(Tool.COMPRESS) }
+                        MenuItem(s.tProtect, Icons.Outlined.Lock) { go(Tool.PROTECT) }
                     }
                 }
             }
         },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize().background(Color(0xFF1E1E22))) {
-            when (val s = state) {
+            when (val st = state) {
                 OpenState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 OpenState.Locked -> Box(Modifier.align(Alignment.Center)) {
-                    EmptyState("الملف محمي بكلمة سر", "عشان تعرضه أو تعدّله، شيل كلمة السر الأول (محتاج تكون عارفها).") {
+                    EmptyState(s.lockedTitle, s.lockedBody) {
                         Button(onClick = { nav.openTool(Tool.UNLOCK, file) }) {
                             Icon(Icons.Outlined.LockOpen, null)
-                            Text("  إزالة كلمة السر")
+                            Text("  " + s.tUnlock)
                         }
                     }
                 }
                 OpenState.Broken -> Box(Modifier.align(Alignment.Center)) {
-                    EmptyState("مقدرتش أفتح الملف", "ممكن يكون الملف بايظ أو مش PDF.")
+                    EmptyState(s.cantOpen, s.cantOpenBody)
                 }
-                is OpenState.Ready -> PdfPages(s.session, s.sizes)
+                is OpenState.Ready -> PdfPages(st.session, st.sizes)
             }
         }
     }

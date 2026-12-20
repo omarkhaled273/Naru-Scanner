@@ -8,6 +8,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.naru.scanner.i18n.I18n
+import com.naru.scanner.settings.Prefs
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -65,8 +67,8 @@ fun Context.shareFiles(files: List<File>, mime: String = "application/pdf") {
         }
     }
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    runCatching { startActivity(Intent.createChooser(intent, "مشاركة")) }
-        .onFailure { toast("مفيش تطبيق ينفع للمشاركة") }
+    runCatching { startActivity(Intent.createChooser(intent, I18n.s.share)) }
+        .onFailure { toast(I18n.s.noShareApp) }
 }
 
 fun stripPdf(name: String): String =
@@ -81,7 +83,7 @@ fun formatSize(bytes: Long): String = when {
 private val arabicLatinDigits: Locale = Locale.forLanguageTag("ar-u-nu-latn")
 
 fun formatDate(ms: Long): String =
-    SimpleDateFormat("d MMM yyyy • HH:mm", arabicLatinDigits).format(Date(ms))
+    SimpleDateFormat("d MMM yyyy • HH:mm", if (Prefs.isArabic) arabicLatinDigits else Locale.ENGLISH).format(Date(ms))
 
 fun timestamp(): String = SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.US).format(Date())
 
