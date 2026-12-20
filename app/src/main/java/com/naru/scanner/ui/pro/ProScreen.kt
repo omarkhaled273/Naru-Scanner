@@ -81,7 +81,10 @@ fun ProScreen(nav: NavHostController) {
     var plan by remember { mutableStateOf(Plan.YEARLY) }
     var restoring by remember { mutableStateOf(false) }
     val active = Pro.active
-    LaunchedEffect(Unit) { Billing.refresh() }
+    LaunchedEffect(Unit) {
+        Billing.queryProducts()
+        Billing.refresh()
+    }
 
     Scaffold(topBar = { NaruTopBar(title = "", onBack = { nav.popBackStack() }) }) { pad ->
         Column(
@@ -140,7 +143,7 @@ fun ProScreen(nav: NavHostController) {
                 }
                 if (!canBuy) {
                     Text(
-                        s.billingUnavailable, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (Billing.ready) s.planUnavailable else s.billingUnavailable, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                     )
                 }

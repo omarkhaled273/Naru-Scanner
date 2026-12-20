@@ -111,8 +111,9 @@ object Billing : PurchasesUpdatedListener {
         }.onFailure { unavailable = true }
     }
 
-    private fun queryProducts() {
-        val c = client ?: return
+    /** بيجيب الأسعار من جوجل بلاي (عند الاتصال، وكل ما صفحة Pro تتفتح). */
+    fun queryProducts() {
+        val c = client?.takeIf { ready } ?: return
         val subs = QueryProductDetailsParams.newBuilder().setProductList(
             Plan.entries.filter { it.subscription }.map {
                 QueryProductDetailsParams.Product.newBuilder().setProductId(it.productId).setProductType(BillingClient.ProductType.SUBS).build()

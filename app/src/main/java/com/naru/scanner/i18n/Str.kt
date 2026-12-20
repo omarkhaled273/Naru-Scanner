@@ -469,6 +469,7 @@ class Str(val ar: Boolean) {
     val proActive = t("اتفعّلت Pro ✓", "Pro is active ✓")
     val nothingToRestore = t("مفيش مشتريات على الحساب ده", "No purchases found on this account")
     val billingUnavailable = t("الشراء متاح لما تنزّل التطبيق من Google Play", "Purchases are available when the app is installed from Google Play")
+    val planUnavailable = t("الخطة دي مش متاحة دلوقتي، جرّب تاني بعد شوية", "This plan isn't available right now. Please try again later.")
     val autoRenew = t("الاشتراك بيتجدد تلقائي، وتقدر تلغيه في أي وقت من Google Play.", "Subscriptions renew automatically. Cancel anytime in Google Play.")
     val youArePro = t("أنت مشترك في Pro ✓", "You're Pro ✓")
     val manageSub = t("إدارة الاشتراك", "Manage subscription")
