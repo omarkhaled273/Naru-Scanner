@@ -149,14 +149,14 @@ class UiTour {
             compose.onAllNodesWithText("عقد إيجار")[0].performClick()
             shot("v01_viewer")
             compose.onNodeWithTag("viewerPages").performTouchInput {
-                pinch(center - Offset(40f, 0f), center - Offset(260f, 0f), center + Offset(40f, 0f), center + Offset(260f, 0f), 700)
+                pinch(Offset(width * 0.44f, height * 0.4f), Offset(width * 0.2f, height * 0.4f), Offset(width * 0.56f, height * 0.4f), Offset(width * 0.8f, height * 0.4f), 700)
             }
             pause()
-            compose.onNodeWithTag("viewerPages").performTouchInput { swipe(center, center - Offset(-120f, 500f), 500) }
+            compose.onNodeWithTag("viewerPages").performTouchInput { swipe(Offset(width * 0.5f, height * 0.85f), Offset(width * 0.3f, height * 0.15f), 500) }
             shot("v02_viewer_zoom_pan")
-            compose.onNodeWithTag("viewerPages").performTouchInput { swipe(center, center + Offset(0f, 900f), 400) }
+            compose.onNodeWithTag("viewerPages").performTouchInput { swipe(Offset(width * 0.5f, height * 0.1f), Offset(width * 0.55f, height * 0.9f), 400) }
             pause()
-            compose.onNodeWithTag("viewerPages").performTouchInput { swipe(center, center + Offset(0f, 900f), 400) }
+            compose.onNodeWithTag("viewerPages").performTouchInput { swipe(Offset(width * 0.5f, height * 0.1f), Offset(width * 0.55f, height * 0.9f), 400) }
             shot("v03_viewer_zoom_top")
             compose.onNodeWithTag("viewerPages").performTouchInput { doubleClick(center) }
             pause()
@@ -224,10 +224,10 @@ class UiTour {
             compose.onNodeWithText("2").performClick()
             shot("u12_review")
             compose.onAllNodesWithTag("reviewPage")[0].performTouchInput {
-                pinch(center - Offset(30f, 0f), center - Offset(200f, 0f), center + Offset(30f, 0f), center + Offset(200f, 0f), 600)
+                pinch(Offset(width * 0.44f, height * 0.5f), Offset(width * 0.1f, height * 0.5f), Offset(width * 0.56f, height * 0.5f), Offset(width * 0.9f, height * 0.5f), 600)
             }
             pause()
-            compose.onAllNodesWithTag("reviewPage")[0].performTouchInput { swipe(center, center + Offset(150f, 300f), 400) }
+            compose.onAllNodesWithTag("reviewPage")[0].performTouchInput { swipe(Offset(width * 0.3f, height * 0.3f), Offset(width * 0.7f, height * 0.8f), 400) }
             shot("u12b_review_zoom")
             compose.onAllNodesWithTag("reviewPage")[0].performTouchInput { doubleClick(center) }
             pause()

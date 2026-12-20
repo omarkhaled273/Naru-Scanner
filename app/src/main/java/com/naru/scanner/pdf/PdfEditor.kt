@@ -252,9 +252,16 @@ object PdfEditor {
     }
 
     private fun shape(cs: PDPageContentStream, it: EItem) {
-        alpha(cs, it.opacity)
-        stroke(cs, it.color, it.stroke)
         val hasFill = Color.alpha(it.fill) > 0
+        // شفافية الخط غير شفافية التعبئة
+        val fa = if (hasFill) it.opacity * Color.alpha(it.fill) / 255f else it.opacity
+        if (it.opacity < 0.999f || fa < 0.999f) {
+            val gs = PDExtendedGraphicsState()
+            gs.strokingAlphaConstant = it.opacity.coerceIn(0f, 1f)
+            gs.nonStrokingAlphaConstant = (if (it.shape == ShapeKind.ARROW) it.opacity else fa).coerceIn(0f, 1f)
+            cs.setGraphicsStateParameters(gs)
+        }
+        stroke(cs, it.color, it.stroke)
         if (hasFill) fill(cs, it.fill)
         val half = it.stroke / 2f
         val l = it.x + half; val t = it.y + half
