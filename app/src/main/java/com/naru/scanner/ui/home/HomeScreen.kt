@@ -180,7 +180,7 @@ fun HomeScreen(nav: NavHostController) {
                 0 -> HomeTab(docs, nav, actions, onScan, onImport, onSeeAll = { tab = 1 })
                 1 -> DocsTab(docs, nav, actions, onScan, onImport, selection)
                 2 -> ToolsTab(onTool = { tool -> nav.openTool(tool, null) })
-                else -> SettingsTab(onPro = { nav.navigate(Routes.PRO) })
+                else -> SettingsTab(onPro = { nav.navigate(Routes.PRO) }, onPrivacy = { nav.navigate(Routes.PRIVACY) })
             }
         }
         AnimatedContent(

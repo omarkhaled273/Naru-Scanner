@@ -491,6 +491,9 @@ class Str(val ar: Boolean) {
         if (n == 1) "Delete 1 file?" else "Delete $n files?",
     )
     val deleteManyBody = t("هيتمسحوا من التطبيق ومن فولدر Naru Scanner.", "They'll be removed from the app and the Naru Scanner folder.")
+    val privacyPolicy = t("سياسة الخصوصية", "Privacy policy")
+    val adPrivacy = t("خيارات خصوصية الإعلانات", "Ad privacy choices")
+    val about = t("عن التطبيق", "About")
     val mergeShort = t("دمج", "Merge")
     val pickTwo = t("حدد ملفين على الأقل للدمج", "Select at least two files to merge")
     val cancelSelection = t("إلغاء التحديد", "Cancel selection")

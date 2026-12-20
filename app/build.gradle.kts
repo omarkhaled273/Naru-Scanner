@@ -1,19 +1,24 @@
+import org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "com.naru.scanner"
-    compileSdk = 34
+    // جوجل بلاي بيطلب Android 16 (API 36) للتطبيقات الجديدة من 31 أغسطس 2026
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.naru.scanner"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         // كل بناء على GitHub رقمه أكبر من اللي قبله (جوجل بلاي بيطلب كده)
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "1.1"
+        versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // نسخة المتجر: من غير زرار تجربة Pro
@@ -63,16 +68,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
 
     packaging {
@@ -81,6 +80,17 @@ android {
             excludes += "/META-INF/{DEPENDENCIES,LICENSE*,NOTICE*}"
         }
     }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+// نفس سلوك إعادة الرسم بتاع Compose القديم (من غير Strong Skipping) علشان الشاشات تفضل زي ما اختبرناها
+composeCompiler {
+    featureFlags.add(ComposeFeatureFlag.StrongSkipping.disabled())
 }
 
 dependencies {
@@ -97,19 +107,20 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     // كاميرا الماسح (محرك Naru الخاص: أعلى دقة ومن غير معالجة جوجل)
-    implementation("androidx.camera:camera-core:1.3.4")
-    implementation("androidx.camera:camera-camera2:1.3.4")
-    implementation("androidx.camera:camera-lifecycle:1.3.4")
-    implementation("androidx.camera:camera-view:1.3.4")
+    // 1.4+: المكتبة الـ native بتدعم صفحات 16 KB (شرط جوجل بلاي لأندرويد 15+)
+    implementation("androidx.camera:camera-core:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
     // محرك PDF: استخراج الصور الأصلية، الدمج، التقسيم، الحماية، التعديل
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
-    // الدفع من Google Play (اشتراك شهري/سنوي + شراء مرة واحدة)
-    implementation("com.android.billingclient:billing-ktx:7.0.0")
+    // الدفع من Google Play (اشتراك شهري/سنوي + شراء مرة واحدة). جوجل بيطلب نسخة 8 أو أحدث
+    implementation("com.android.billingclient:billing-ktx:8.0.0")
     // مكتبة الإعلانات بتشيل ListenableFuture اللي CameraX محتاجها: بنرجّعها
     implementation("com.google.guava:guava:33.2.1-android")
     // إعلانات Native خفيفة (AdMob) + موافقة المستخدم (UMP)
-    implementation("com.google.android.gms:play-services-ads:23.1.0")
-    implementation("com.google.android.ump:user-messaging-platform:2.2.0")
+    implementation("com.google.android.gms:play-services-ads:25.4.0")
+    implementation("com.google.android.ump:user-messaging-platform:3.2.0")
 
     // اختبارات على محاكي أندرويد حقيقي (GitHub Actions)
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

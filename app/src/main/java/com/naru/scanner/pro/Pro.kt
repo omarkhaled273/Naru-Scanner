@@ -81,6 +81,8 @@ object Billing : PurchasesUpdatedListener {
             BillingClient.newBuilder(ctx)
                 .setListener(this)
                 .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+                // Billing 8: بيرجع يتصل لوحده لو خدمة جوجل بلاي اتقفلت
+                .enableAutoServiceReconnection()
                 .build()
         }.getOrNull() ?: run { unavailable = true; return }
         client = c
@@ -116,14 +118,14 @@ object Billing : PurchasesUpdatedListener {
                 QueryProductDetailsParams.Product.newBuilder().setProductId(it.productId).setProductType(BillingClient.ProductType.SUBS).build()
             },
         ).build()
-        c.queryProductDetailsAsync(subs) { r, list ->
-            if (r.responseCode == BillingClient.BillingResponseCode.OK) list.forEach { products[it.productId] = it }
+        c.queryProductDetailsAsync(subs) { r, result ->
+            if (r.responseCode == BillingClient.BillingResponseCode.OK) result.productDetailsList.forEach { products[it.productId] = it }
         }
         val inapp = QueryProductDetailsParams.newBuilder().setProductList(
             listOf(QueryProductDetailsParams.Product.newBuilder().setProductId(Plan.LIFETIME.productId).setProductType(BillingClient.ProductType.INAPP).build()),
         ).build()
-        c.queryProductDetailsAsync(inapp) { r, list ->
-            if (r.responseCode == BillingClient.BillingResponseCode.OK) list.forEach { products[it.productId] = it }
+        c.queryProductDetailsAsync(inapp) { r, result ->
+            if (r.responseCode == BillingClient.BillingResponseCode.OK) result.productDetailsList.forEach { products[it.productId] = it }
         }
     }
 

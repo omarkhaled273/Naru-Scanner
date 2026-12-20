@@ -31,6 +31,7 @@ import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdOptions
 import com.google.android.gms.ads.nativead.NativeAdView
+import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
 import com.naru.scanner.BuildConfig
@@ -51,6 +52,14 @@ object Ads {
 
     val enabled: Boolean get() = ready && !Pro.active
 
+    /** في أوروبا وبريطانيا وغيرها: لازم زرار يرجّع المستخدم لاختيارات الخصوصية (شرط جوجل). */
+    var privacyOptionsRequired by mutableStateOf(false)
+        private set
+
+    fun showPrivacyOptions(activity: Activity) {
+        runCatching { UserMessagingPlatform.showPrivacyOptionsForm(activity) { _ -> } }
+    }
+
     fun start(activity: Activity) {
         if (Pro.active) return
         runCatching {
@@ -58,6 +67,8 @@ object Ads {
             info.requestConsentInfoUpdate(
                 activity, ConsentRequestParameters.Builder().build(),
                 {
+                    privacyOptionsRequired = info.privacyOptionsRequirementStatus ==
+                        ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
                     UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { _ ->
                         if (info.canRequestAds()) init(activity.applicationContext)
                     }

@@ -37,6 +37,7 @@ object Routes {
     const val HOME = "home"
     const val CAMERA = "camera"
     const val PRO = "pro"
+    const val PRIVACY = "privacy"
     const val VIEWER_PATTERN = "viewer?path={path}"
     private fun enc(f: File) = Uri.encode(f.absolutePath)
     fun viewer(f: File) = "viewer?path=${enc(f)}"
@@ -98,6 +99,7 @@ fun NaruNavHost(incomingPdf: Uri?, onIncomingHandled: () -> Unit) {
         composable(Routes.HOME) { HomeScreen(nav) }
         composable(Routes.CAMERA) { CameraScreen(nav) }
         composable(Routes.PRO) { ProScreen(nav) }
+        composable(Routes.PRIVACY) { com.naru.scanner.ui.legal.PrivacyScreen(nav) }
         composable("review") { ReviewScreen(nav) }
         composable("crop/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
             CropScreen(nav, e.arguments?.getLong("id") ?: -1L)

@@ -161,7 +161,10 @@ fun ProScreen(nav: NavHostController) {
                     )
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            TextButton(onClick = { nav.navigate(com.naru.scanner.ui.Routes.PRIVACY) }) {
+                Text(s.privacyPolicy, style = MaterialTheme.typography.labelMedium)
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

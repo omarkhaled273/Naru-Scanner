@@ -5,6 +5,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.ui.platform.testTag
 import com.naru.scanner.pro.Pro
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Tune
+import com.naru.scanner.ads.Ads
+import com.naru.scanner.ui.pro.findActivity
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -87,7 +92,7 @@ import com.naru.scanner.ui.common.bouncyClick
 import com.naru.scanner.ui.theme.spec
 
 @Composable
-fun SettingsTab(onPro: () -> Unit = {}) {
+fun SettingsTab(onPro: () -> Unit = {}, onPrivacy: () -> Unit = {}) {
     val ctx = LocalContext.current
     val s = LocalStr.current
     var taps by remember { mutableStateOf(0) }
@@ -149,6 +154,14 @@ fun SettingsTab(onPro: () -> Unit = {}) {
                     if (it) PublicFolder.syncAsync(ctx)
                 }
                 Text(s.imagesFolderNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item {
+            SettingsCard(s.about, Icons.Outlined.Info) {
+                LinkRow(s.privacyPolicy, Icons.Outlined.PrivacyTip, onPrivacy)
+                if (Ads.privacyOptionsRequired && !Pro.active) {
+                    LinkRow(s.adPrivacy, Icons.Outlined.Tune) { ctx.findActivity()?.let { Ads.showPrivacyOptions(it) } }
+                }
             }
         }
         item {
@@ -234,6 +247,20 @@ private fun FontsCard(onPro: () -> Unit) {
             title = s.deleteFont, text = f.name, confirm = s.delete, destructive = true,
             onConfirm = { FontRegistry.delete(f); toDelete = null }, onDismiss = { toDelete = null },
         )
+    }
+}
+
+@Composable
+private fun LinkRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        HGap(10)
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
