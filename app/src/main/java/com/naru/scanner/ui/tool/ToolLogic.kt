@@ -165,7 +165,7 @@ suspend fun execute(
             src ?: throw UserError("اختار ملف")
             val f = out("مرقّم")
             PdfOps.pageNumbers(
-                src, password, f, o.numPos, o.numSize * 1.45f,
+                src, password, f, o.numPos, o.numSize * 1.9f,
                 label = { p, t -> TextBitmap.render(o.numberLabel(p, t), 0xFF2B2B2B.toInt(), 96f) },
                 progress = progress,
             )

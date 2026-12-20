@@ -113,6 +113,14 @@ jobs:
             adb logcat -c
             ./gradlew connectedDebugAndroidTest --stacktrace || touch tests-failed
             adb logcat -d -s NaruTest:I TestRunner:I AndroidRuntime:E System.err:W > logcat.txt; cat logcat.txt | tail -300
+            ./gradlew assembleRelease -q && adb install -r app/build/outputs/apk/release/app-release.apk && echo "release installed"
+            adb logcat -c
+            adb shell am start -W -n com.naru.scanner/.MainActivity
+            sleep 8
+            adb shell mkdir -p "/sdcard/Pictures/Naru Scanner/shots"
+            adb shell screencap -p "/sdcard/Pictures/Naru Scanner/shots/r01_release_launch.png"
+            adb logcat -d | grep -A 30 "FATAL EXCEPTION" > release-crash.txt || true
+            if [ -s release-crash.txt ]; then echo "RELEASE CRASH:"; cat release-crash.txt; touch tests-failed; else echo "release launch OK (no crash)"; fi
             adb pull "/sdcard/Pictures/Naru Scanner" pics || true
             test ! -f tests-failed
 

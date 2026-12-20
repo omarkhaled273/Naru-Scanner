@@ -203,8 +203,12 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
                     },
                 )
             } else {
+                val scroll = rememberScrollState()
+                LaunchedEffect(result) {
+                    if (result != null) scroll.animateScrollTo(scroll.maxValue)
+                }
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                    Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     when (tool.input) {

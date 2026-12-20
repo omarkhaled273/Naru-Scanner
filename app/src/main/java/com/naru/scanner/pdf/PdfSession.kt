@@ -136,11 +136,12 @@ object Thumbs {
 
     fun invalidate() = cache.evictAll()
 
-    suspend fun get(file: File, widthPx: Int): Thumb {
-        val key = "${file.absolutePath}|${file.lastModified()}|${file.length()}|$widthPx"
+    /** صورة واحدة لكل ملف (240px) بتتستخدم في كل الأماكن، فمفيش رسم مكرر. */
+    suspend fun get(file: File, @Suppress("UNUSED_PARAMETER") widthPx: Int = 240): Thumb {
+        val key = "${file.absolutePath}|${file.lastModified()}|${file.length()}"
         cache.get(key)?.let { return it }
         val t = PdfLock.mutex.withLock {
-            withContext(Dispatchers.IO) { load(file, widthPx) }
+            withContext(Dispatchers.IO) { load(file, 240) }
         }
         cache.put(key, t)
         return t

@@ -142,6 +142,9 @@ class UiTour {
             shot("u14_merge_pick")
             compose.onNodeWithText("التالي (2)").performClick()
             shot("u15_merge_options")
+            compose.onNodeWithText("ادمج الملفات").performClick()
+            pause(3000)
+            shot("u15b_merge_done")
             back()
 
             tool("علامة مائية")

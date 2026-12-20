@@ -248,9 +248,9 @@ fun AnnotateScreen(nav: NavHostController, file: File) {
             onAdd = { text, color, bold ->
                 showText = false
                 val bmp = TextBitmap.render(text, color, 140f, bold)
-                // ارتفاع السطر ≈ 3.5% من طول الصفحة
-                val hFrac = 0.035f * TextBitmap.lineCount(text)
-                val w = hFrac * bmp.width / bmp.height / pageRatio
+                // ارتفاع السطر ≈ 5% من طول الصفحة (وبعدين المستخدم يكبّر أو يصغّر بصباعين)
+                val hFrac = 0.05f * TextBitmap.lineCount(text)
+                val w = (hFrac * bmp.width / bmp.height / pageRatio).coerceAtLeast(0.22f)
                 add(bmp, Kind.TEXT, w)
             },
         )
