@@ -156,16 +156,17 @@ fun ViewerScreen(nav: NavHostController, file: File) {
     var askPassword by remember { mutableStateOf(false) }
     var wrongPw by remember { mutableStateOf(false) }
     var keeping by remember { mutableStateOf(false) }
-    // ملف من برّه (نسخة مؤقتة) أو نسخة متفكّة للعرض بس: مش في ملفاتك
-    val external = remember(file) { Library.isExternal(ctx, file) }
+    // نسخة متفكّة بكلمة السر = للعرض بس. المشاركة والحفظ بيبقوا للملف الأصلي المحمي (عمرها ما تطلع من غير باسورد)
     val viewOnly = remember(file) { Library.isViewOnly(ctx, file) }
-    // نسخة متفكّة بكلمة السر في النسخة المجانية: عرض بس (فك الحماية في Pro)
-    val restricted = viewOnly && !Pro.active
+    val source = remember(file) { if (viewOnly) Library.viewSource(file) else file }
+    // ملف من برّه (نسخة مؤقتة): مش في ملفاتك
+    val external = remember(file) { source != null && Library.isExternal(ctx, source) }
 
     fun keep() {
         keeping = true
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Library.keep(ctx, file) } }
+            val src = source ?: return@launch
+            val r = withContext(Dispatchers.IO) { runCatching { Library.keep(ctx, src) } }
             keeping = false
             r.onSuccess { f ->
                 PublicFolder.syncAsync(ctx)
@@ -183,6 +184,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
             r.onSuccess { f ->
                 askPassword = false
                 wrongPw = false
+                Library.rememberViewSource(f, file)
                 nav.navigate(Routes.viewer(f)) { popUpTo(Routes.VIEWER_PATTERN) { inclusive = true } }
             }.onFailure { wrongPw = true }
         }
@@ -208,7 +210,8 @@ fun ViewerScreen(nav: NavHostController, file: File) {
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { ctx.copyFileToUri(file, uri) }.isSuccess }
+            val src = source
+            val ok = src != null && withContext(Dispatchers.IO) { runCatching { ctx.copyFileToUri(src, uri) }.isSuccess }
             ctx.toast(if (ok) s.savedToDevice else s.cantSave)
         }
     }
@@ -234,7 +237,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
         topBar = {
             NaruTopBar(
                 title = stripPdf(file.name),
-                subtitle = pageCount?.let { s.pages(it) + if (restricted) "  •  " + s.viewOnly else "" },
+                subtitle = pageCount?.let { s.pages(it) + if (viewOnly) "  •  " + s.viewOnly else "" },
                 onBack = { nav.popBackStack() },
             ) {
                 if (notes.isNotEmpty()) {
@@ -242,7 +245,21 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                         BadgedBox(badge = { Badge { Text("${notes.size}") } }) { Icon(Icons.Outlined.ChatBubbleOutline, s.comments) }
                     }
                 }
-                if (restricted) return@NaruTopBar
+                val src = source
+                if (viewOnly) {
+                    // للعرض بس: مشاركة/حفظ الأصلي المحمي، أو فك الحماية (Pro)
+                    if (src != null) {
+                        IconButton(onClick = { ctx.shareFiles(listOf(src)) }) { Icon(Icons.Outlined.Share, s.share) }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, s.more) }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                MenuItem(s.saveToDevice, Icons.Outlined.SaveAlt) { menu = false; exportLauncher.launch(src.name) }
+                                MenuItem(s.tUnlock, Icons.Outlined.LockOpen) { menu = false; nav.openTool(Tool.UNLOCK, src) }
+                            }
+                        }
+                    }
+                    return@NaruTopBar
+                }
                 IconButton(onClick = { ctx.shareFiles(listOf(file)) }) { Icon(Icons.Outlined.Share, s.share) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, s.more) }
@@ -265,7 +282,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
             }
         },
         floatingActionButton = {
-            if (state is OpenState.Ready && !restricted) {
+            if (state is OpenState.Ready) {
                 Row(Modifier.navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (external) {
                         ExtendedFloatingActionButton(
@@ -277,7 +294,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                             modifier = Modifier.testTag("keepFile"),
                         )
                     }
-                    ExtendedFloatingActionButton(
+                    if (!viewOnly) ExtendedFloatingActionButton(
                         onClick = { nav.openTool(Tool.EDIT, file) },
                         icon = { Icon(Icons.Outlined.Edit, null) },
                         text = { Text(s.edit, fontWeight = FontWeight.Bold) },
@@ -339,11 +356,11 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                 }
             },
             confirmButton = {
-                if (restricted) TextButton(onClick = { openNote = null }) { Text(s.done) }
+                if (viewOnly) TextButton(onClick = { openNote = null }) { Text(s.done) }
                 else TextButton(onClick = { openNote = null; editNote = n }) { Text(s.editComment) }
             },
             dismissButton = {
-                if (!restricted) Row {
+                if (!viewOnly) Row {
                     TextButton(onClick = { openNote = null; delNote = n }) { Text(s.delete, color = MaterialTheme.colorScheme.error) }
                     TextButton(onClick = { openNote = null }) { Text(s.done) }
                 }

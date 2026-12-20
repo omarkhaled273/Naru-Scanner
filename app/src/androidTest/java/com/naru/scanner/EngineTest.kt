@@ -129,6 +129,12 @@ class EngineTest {
         assertTrue(Library.isViewOnly(ctx, view))
         assertEquals("locked.pdf", view.name)
         assertEquals(0, brandCount(view, 0))
+        // المشاركة من نسخة العرض لازم تبعت الأصلي المحمي
+        Library.rememberViewSource(view, locked)
+        val shared = Library.viewSource(view)
+        assertEquals(locked.absolutePath, shared?.absolutePath)
+        assertTrue(PdfOps.isEncrypted(shared!!))
+        assertFalse(PdfOps.isEncrypted(view))
     }
 
     private fun pages(f: File) = PdfOps.pageCount(f)

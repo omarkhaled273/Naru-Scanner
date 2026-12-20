@@ -97,6 +97,14 @@ object Library {
     /** نسخ متفكّة الباسورد للعرض بس. */
     fun viewOnlyDir(ctx: Context): File = File(workDir(ctx), "view").also { it.mkdirs() }
 
+    private val viewSources = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** بنفتكر الملف الأصلي (المحمي) لكل نسخة عرض، عشان المشاركة والحفظ يبقوا للأصلي. */
+    fun rememberViewSource(view: File, original: File) { viewSources[view.absolutePath] = original.absolutePath }
+
+    /** الملف الأصلي المحمي بتاع نسخة العرض (لو موجود). */
+    fun viewSource(view: File): File? = viewSources[view.absolutePath]?.let { File(it) }?.takeIf { it.exists() }
+
     /** نسخة متفكّة للعرض (من غير ما الملف الأصلي اتفك). */
     fun isViewOnly(ctx: Context, file: File): Boolean =
         file.absolutePath.startsWith(viewOnlyDir(ctx).absolutePath + File.separator)
