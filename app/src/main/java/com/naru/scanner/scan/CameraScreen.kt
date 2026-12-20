@@ -453,7 +453,7 @@ private fun BottomControls(
             Spacer(Modifier.weight(1f))
             Box(Modifier.width(72.dp), contentAlignment = Alignment.Center) {
                 val last = pages.lastOrNull()
-                AnimatedVisibility(visible = last != null, enter = scaleIn() + fadeIn(), exit = fadeOut()) {
+                androidx.compose.animation.AnimatedVisibility(visible = last != null, enter = scaleIn() + fadeIn(), exit = fadeOut()) {
                     if (last != null) {
                         val thumb by produceState<android.graphics.Bitmap?>(null, last.id) {
                             value = ScanSession.preview(ctx, last, 220)
