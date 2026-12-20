@@ -334,6 +334,8 @@ private fun PagesGrid(
                     finger = startRoot
                     grab = startRoot - r0.topLeft
                     var last = down.position
+                    // بعد أي تبديل بنستنى الشاشة تتحدث قبل ما نبدّل مع نفس الصفحة تاني (عشان ماترجعش مكانها)
+                    var lastSwap: Long? = null
                     while (true) {
                         val ev = awaitPointerEvent(PointerEventPass.Initial)
                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -342,10 +344,12 @@ private fun PagesGrid(
                         last = ch.position
                         ev.changes.forEach { it.consume() }
                         val target = itemAt(finger)
-                        if (target != null && target != id) {
+                        if (target == null || target == id) {
+                            lastSwap = null
+                        } else if (target != lastSwap) {
                             val from = pages.indexOfFirst { it.id == id }
                             val to = pages.indexOfFirst { it.id == target }
-                            if (from >= 0 && to >= 0) pages.add(to, pages.removeAt(from))
+                            if (from >= 0 && to >= 0) { pages.add(to, pages.removeAt(from)); lastSwap = target }
                         }
                         val y = finger.y - origin.y
                         val h = state.layoutInfo.viewportSize.height
