@@ -105,6 +105,16 @@ import com.naru.scanner.pdf.NoteInfo
 import com.naru.scanner.pdf.PdfEditor
 import com.naru.scanner.pdf.PdfSession
 import com.naru.scanner.ui.Tool
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.LibraryAdd
+import androidx.compose.material3.OutlinedButton
+import com.naru.scanner.data.Library
+import com.naru.scanner.data.PublicFolder
+import com.naru.scanner.pdf.PdfOps
+import com.naru.scanner.pro.Pro
+import com.naru.scanner.ui.Routes
+import com.naru.scanner.ui.common.ProBadge
+import com.naru.scanner.ui.common.TextInputDialog
 import com.naru.scanner.ui.common.ConfirmDialog
 import com.naru.scanner.ui.common.EmptyState
 import com.naru.scanner.ui.common.NaruTopBar
@@ -143,6 +153,40 @@ fun ViewerScreen(nav: NavHostController, file: File) {
     var delNote by remember { mutableStateOf<NoteInfo?>(null) }
     var showList by remember { mutableStateOf(false) }
     var jumpTo by remember { mutableStateOf<Int?>(null) }
+    var askPassword by remember { mutableStateOf(false) }
+    var wrongPw by remember { mutableStateOf(false) }
+    var keeping by remember { mutableStateOf(false) }
+    // ملف من برّه (نسخة مؤقتة) أو نسخة متفكّة للعرض بس: مش في ملفاتك
+    val external = remember(file) { Library.isExternal(ctx, file) }
+    val viewOnly = remember(file) { Library.isViewOnly(ctx, file) }
+    // نسخة متفكّة بكلمة السر في النسخة المجانية: عرض بس (فك الحماية في Pro)
+    val restricted = viewOnly && !Pro.active
+
+    fun keep() {
+        keeping = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Library.keep(ctx, file) } }
+            keeping = false
+            r.onSuccess { f ->
+                PublicFolder.syncAsync(ctx)
+                ctx.toast(s.savedToFiles)
+                nav.navigate(Routes.viewer(f)) {
+                    popUpTo(Routes.VIEWER_PATTERN) { inclusive = true }
+                }
+            }.onFailure { ctx.toast(s.cantSave) }
+        }
+    }
+
+    fun openWithPassword(pw: String) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { PdfOps.decryptToTemp(ctx, file, pw) } }
+            r.onSuccess { f ->
+                askPassword = false
+                wrongPw = false
+                nav.navigate(Routes.viewer(f)) { popUpTo(Routes.VIEWER_PATTERN) { inclusive = true } }
+            }.onFailure { wrongPw = true }
+        }
+    }
 
     val state by produceState<OpenState>(OpenState.Loading, file.absolutePath, version) {
         value = try {
@@ -171,8 +215,16 @@ fun ViewerScreen(nav: NavHostController, file: File) {
 
     fun changeNote(n: NoteInfo, text: String?) {
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { PdfEditor.editNote(file, file, n.page, n.index, text) } }
-            if (r.isSuccess) { ctx.toast(s.saved); version++ } else ctx.toast(s.problemWith(r.exceptionOrNull()?.message ?: ""))
+            // ملف من برّه: التعديل بيتحفظ كنسخة في ملفاتك
+            val out = if (external) Library.newFile(ctx, stripPdf(file.name)) else file
+            val r = withContext(Dispatchers.IO) { runCatching { PdfEditor.editNote(file, out, n.page, n.index, text) } }
+            if (r.isSuccess) {
+                ctx.toast(s.saved)
+                if (out != file) {
+                    PublicFolder.syncAsync(ctx)
+                    nav.navigate(Routes.viewer(out)) { popUpTo(Routes.VIEWER_PATTERN) { inclusive = true } }
+                } else version++
+            } else ctx.toast(s.problemWith(r.exceptionOrNull()?.message ?: ""))
         }
     }
 
@@ -182,7 +234,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
         topBar = {
             NaruTopBar(
                 title = stripPdf(file.name),
-                subtitle = pageCount?.let { s.pages(it) },
+                subtitle = pageCount?.let { s.pages(it) + if (restricted) "  •  " + s.viewOnly else "" },
                 onBack = { nav.popBackStack() },
             ) {
                 if (notes.isNotEmpty()) {
@@ -190,6 +242,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                         BadgedBox(badge = { Badge { Text("${notes.size}") } }) { Icon(Icons.Outlined.ChatBubbleOutline, s.comments) }
                     }
                 }
+                if (restricted) return@NaruTopBar
                 IconButton(onClick = { ctx.shareFiles(listOf(file)) }) { Icon(Icons.Outlined.Share, s.share) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, s.more) }
@@ -212,15 +265,26 @@ fun ViewerScreen(nav: NavHostController, file: File) {
             }
         },
         floatingActionButton = {
-            if (state is OpenState.Ready) {
-                ExtendedFloatingActionButton(
-                    onClick = { nav.openTool(Tool.EDIT, file) },
-                    icon = { Icon(Icons.Outlined.Edit, null) },
-                    text = { Text(s.edit, fontWeight = FontWeight.Bold) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.navigationBarsPadding(),
-                )
+            if (state is OpenState.Ready && !restricted) {
+                Row(Modifier.navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (external) {
+                        ExtendedFloatingActionButton(
+                            onClick = { if (!keeping) keep() },
+                            icon = { Icon(Icons.Outlined.LibraryAdd, null) },
+                            text = { Text(s.saveToFiles, fontWeight = FontWeight.Bold) },
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.testTag("keepFile"),
+                        )
+                    }
+                    ExtendedFloatingActionButton(
+                        onClick = { nav.openTool(Tool.EDIT, file) },
+                        icon = { Icon(Icons.Outlined.Edit, null) },
+                        text = { Text(s.edit, fontWeight = FontWeight.Bold) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
             }
         },
     ) { pad ->
@@ -229,9 +293,16 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                 OpenState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 OpenState.Locked -> Box(Modifier.align(Alignment.Center)) {
                     EmptyState(s.lockedTitle, s.lockedBody) {
-                        Button(onClick = { nav.openTool(Tool.UNLOCK, file) }) {
-                            Icon(Icons.Outlined.LockOpen, null)
-                            Text("  " + s.tUnlock)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { wrongPw = false; askPassword = true }, modifier = Modifier.testTag("openWithPassword")) {
+                                Icon(Icons.Outlined.Key, null)
+                                Text("  " + s.openWithPassword)
+                            }
+                            OutlinedButton(onClick = { nav.openTool(Tool.UNLOCK, file) }) {
+                                Icon(Icons.Outlined.LockOpen, null)
+                                Text("  " + s.tUnlock + "  ")
+                                if (!Pro.active) ProBadge()
+                            }
                         }
                     }
                 }
@@ -243,6 +314,17 @@ fun ViewerScreen(nav: NavHostController, file: File) {
         }
     }
 
+    if (askPassword) {
+        TextInputDialog(
+            title = s.openWithPassword,
+            label = s.password,
+            password = true,
+            message = if (wrongPw) s.wrongPasswordRetry else s.enterPassword,
+            confirm = s.open,
+            onConfirm = { openWithPassword(it) },
+            onDismiss = { askPassword = false },
+        )
+    }
     openNote?.let { n ->
         AlertDialog(
             onDismissRequest = { openNote = null },
@@ -256,9 +338,12 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { openNote = null; editNote = n }) { Text(s.editComment) } },
+            confirmButton = {
+                if (restricted) TextButton(onClick = { openNote = null }) { Text(s.done) }
+                else TextButton(onClick = { openNote = null; editNote = n }) { Text(s.editComment) }
+            },
             dismissButton = {
-                Row {
+                if (!restricted) Row {
                     TextButton(onClick = { openNote = null; delNote = n }) { Text(s.delete, color = MaterialTheme.colorScheme.error) }
                     TextButton(onClick = { openNote = null }) { Text(s.done) }
                 }

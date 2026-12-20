@@ -11,5 +11,8 @@ class NaruApp : Application() {
         PDFBoxResourceLoader.init(applicationContext)
         Prefs.init(applicationContext)
         com.naru.scanner.fonts.FontRegistry.init(applicationContext)
+        com.naru.scanner.pdf.Branding.init(applicationContext)
+        com.naru.scanner.pro.Pro.init(applicationContext)
+        com.naru.scanner.data.Library.cleanOpened(applicationContext)
     }
 }

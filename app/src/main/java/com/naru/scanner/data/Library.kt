@@ -70,6 +70,53 @@ object Library {
         return f
     }
 
+    private fun openedDir(ctx: Context): File = File(ctx.cacheDir, "opened").also { it.mkdirs() }
+
+    /**
+     * ملف PDF اتفتح من تطبيق تاني: بيتعرض من نسخة مؤقتة (مش في المكتبة ولا فولدر Naru Scanner).
+     * لو المستخدم عدّل وحفظ، الناتج بس هو اللي بيتحفظ في المكتبة.
+     */
+    fun openExternal(ctx: Context, uri: Uri): File {
+        val name = sanitize(ctx.displayName(uri)?.let { stripPdf(it) } ?: if (Prefs.isArabic) "مستند" else "Document")
+        val sub = File(openedDir(ctx), Integer.toHexString(uri.toString().hashCode())).also { it.mkdirs() }
+        val f = File(sub, "$name.pdf")
+        val tmp = File(sub, ".tmp" + System.nanoTime())
+        try {
+            ctx.copyUriToFile(uri, tmp)
+            replace(tmp, f)
+        } finally {
+            if (tmp.exists()) tmp.delete()
+        }
+        return f
+    }
+
+    /** الملف ده نسخة مؤقتة لملف من برّه (أو نسخة متفكّة للعرض بس). */
+    fun isExternal(ctx: Context, file: File): Boolean =
+        file.absolutePath.startsWith(ctx.cacheDir.absolutePath + File.separator)
+
+    /** نسخ متفكّة الباسورد للعرض بس. */
+    fun viewOnlyDir(ctx: Context): File = File(workDir(ctx), "view").also { it.mkdirs() }
+
+    /** نسخة متفكّة للعرض (من غير ما الملف الأصلي اتفك). */
+    fun isViewOnly(ctx: Context, file: File): Boolean =
+        file.absolutePath.startsWith(viewOnlyDir(ctx).absolutePath + File.separator)
+
+    /** يمسح النسخ المؤقتة القديمة (اللي اتفتحت من برّه من أكتر من يومين، ونسخ العرض كلها). */
+    fun cleanOpened(ctx: Context) {
+        runCatching {
+            val limit = System.currentTimeMillis() - 2 * 86_400_000L
+            openedDir(ctx).listFiles()?.forEach { d -> if (d.lastModified() < limit) d.deleteRecursively() }
+            viewOnlyDir(ctx).deleteRecursively()
+        }
+    }
+
+    /** "حفظ في ملفاتي": ينسخ ملف مؤقت للمكتبة. */
+    fun keep(ctx: Context, file: File): File {
+        val f = newFile(ctx, stripPdf(file.name))
+        file.copyTo(f)
+        return f
+    }
+
     fun isInLibrary(ctx: Context, file: File): Boolean =
         file.parentFile?.absolutePath == dir(ctx).absolutePath
 

@@ -6,6 +6,10 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.naru.scanner.TestUtil.log
+import com.naru.scanner.data.Library
+import com.naru.scanner.pdf.Branding
+import com.naru.scanner.pro.Pro
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.naru.scanner.pdf.CompressLevel
 import com.naru.scanner.pdf.ImageExport
 import com.naru.scanner.pdf.ImgFormat
@@ -46,6 +50,82 @@ class EngineTest {
     @Before
     fun setup() {
         dir = File(ctx.cacheDir, "enginetest").apply { deleteRecursively(); mkdirs() }
+        // اختبارات المحرك بتشتغل كأنها Pro (من غير علامة) إلا اختبار العلامة نفسه
+        Pro.testMode = true
+    }
+
+    private fun brandCount(f: File, page: Int): Int = PdfOps.open(f).use { doc ->
+        val t = PDFTextStripper().apply { startPage = page + 1; endPage = page + 1 }.getText(doc)
+        Regex(Regex.escape(Branding.TEXT)).findAll(t).count()
+    }
+
+    @Test
+    fun brandingFreeOnceProRemoves() {
+        try {
+            Pro.testMode = false
+            assertTrue(Branding.enabled)
+            val img = TestUtil.saveJpeg(TestUtil.page("Branding", Color.rgb(46, 125, 50)), File(dir, "brand.jpg"))
+            val pdf = File(dir, "brand.pdf")
+            PdfOps.imagesToPdf(ctx, listOf(Uri.fromFile(img)), pdf, PageFit.A4, noop)
+            assertEquals(1, brandCount(pdf, 0))
+            // حفظ تاني (دمج) مايكررش العلامة
+            val again = File(dir, "brand2.pdf")
+            PdfOps.merge(listOf(pdf, pdf), again)
+            assertEquals(1, brandCount(again, 0))
+            assertEquals(1, brandCount(again, 1))
+            shotPage(again, 0, "e20_branding_free")
+            // اللوجو مش بيتحسب من صور الملف
+            val st = ImageExport.extractOriginal(ctx, pdf, null, "test-brand", true, noop)
+            log("brand extract saved=${st.saved}")
+            assertEquals(1, st.saved)
+            // صور المسح بتاخد العلامة برضه
+            val b = Branding.stamp(Bitmap.createBitmap(1240, 1754, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) })
+            assertTrue(b.getPixel(1100, 1700) != Color.WHITE || b.getPixel(900, 1712) != Color.WHITE)
+            TestUtil.shot(ctx, "e21_branding_image", b)
+
+            // Pro: الملف القديم لما يتحفظ تاني العلامة بتتشال
+            Pro.testMode = true
+            assertFalse(Branding.enabled)
+            val pro = File(dir, "brand_pro.pdf")
+            PdfOps.merge(listOf(again), pro)
+            assertEquals(0, brandCount(pro, 0))
+            assertEquals(2, pages(pro))
+            shotPage(pro, 0, "e22_branding_pro_removed")
+        } finally {
+            Pro.testMode = true
+        }
+    }
+
+    @Test
+    fun externalOpenDoesNotCopyToLibrary() {
+        val img = TestUtil.saveJpeg(TestUtil.page("Outside", Color.rgb(30, 58, 138)), File(dir, "o.jpg"))
+        val src = File(dir, "outside file.pdf")
+        PdfOps.imagesToPdf(ctx, listOf(Uri.fromFile(img)), src, PageFit.A4, noop)
+        val before = Library.list(ctx).map { it.name }.toSet()
+        val f = Library.openExternal(ctx, Uri.fromFile(src))
+        val f2 = Library.openExternal(ctx, Uri.fromFile(src))
+        assertEquals(before, Library.list(ctx).map { it.name }.toSet())
+        assertEquals("outside file.pdf", f.name)
+        assertEquals(f.absolutePath, f2.absolutePath)
+        assertTrue(Library.isExternal(ctx, f))
+        assertFalse(Library.isInLibrary(ctx, f))
+        assertEquals(1, pages(f))
+        // "حفظ في ملفاتي"
+        val kept = Library.keep(ctx, f)
+        try {
+            assertTrue(Library.isInLibrary(ctx, kept))
+            assertFalse(Library.isExternal(ctx, kept))
+            assertEquals(src.length(), kept.length())
+        } finally {
+            kept.delete()
+        }
+        // نسخة متفكّة بكلمة السر للعرض بس
+        val locked = File(dir, "locked.pdf")
+        PdfOps.protect(src, null, locked, "1234", "")
+        val view = PdfOps.decryptToTemp(ctx, locked, "1234")
+        assertTrue(Library.isViewOnly(ctx, view))
+        assertEquals("locked.pdf", view.name)
+        assertEquals(0, brandCount(view, 0))
     }
 
     private fun pages(f: File) = PdfOps.pageCount(f)

@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
+        com.naru.scanner.ads.Ads.start(this)
         setContent {
             NaruTheme {
                 NaruNavHost(
@@ -28,6 +29,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // لو اشترك من جهاز تاني أو الاشتراك خلص
+        com.naru.scanner.pro.Billing.refresh()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -1,5 +1,11 @@
 package com.naru.scanner.ui.home
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.ui.platform.testTag
+import com.naru.scanner.pro.Pro
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.items
@@ -80,9 +86,11 @@ import com.naru.scanner.ui.common.bouncyClick
 import com.naru.scanner.ui.theme.spec
 
 @Composable
-fun SettingsTab() {
+fun SettingsTab(onPro: () -> Unit = {}) {
     val ctx = LocalContext.current
     val s = LocalStr.current
+    var taps by remember { mutableStateOf(0) }
+    var showTest by remember { mutableStateOf(Pro.testMode) }
     val version = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.0"
     }
@@ -97,6 +105,7 @@ fun SettingsTab() {
                 modifier = Modifier.statusBarsPadding().padding(top = 12.dp, start = 4.dp),
             )
         }
+        item { ProCard(onPro) }
         item {
             SettingsCard(s.appearance, Icons.Outlined.Palette) {
                 Text(s.themeColor, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -131,7 +140,7 @@ fun SettingsTab() {
                 ToggleRow(s.autoCapture, s.autoCaptureSub, Prefs.autoCapture) { Prefs.autoCapture = it }
             }
         }
-        item { FontsCard() }
+        item { FontsCard(onPro) }
         item {
             SettingsCard(s.storage, Icons.Outlined.Folder) {
                 ToggleRow(s.saveFolder, s.saveFolderSub, Prefs.saveToFolder) {
@@ -145,7 +154,21 @@ fun SettingsTab() {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 LogoMark(72)
                 Text(s.appName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                Text("${s.version} $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "${s.version} $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // نسخة GitHub بس: 7 دوسات على رقم النسخة تظهر زرار تجربة Pro
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = Pro.canTest, indication = null, interactionSource = remember { MutableInteractionSource() }) {
+                        taps++
+                        if (taps >= 7) showTest = true
+                    }.padding(4.dp),
+                )
+                if (showTest && Pro.canTest) {
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(s.testPro, style = MaterialTheme.typography.bodySmall)
+                        HGap(8)
+                        Switch(checked = Pro.testMode, onCheckedChange = { Pro.testMode = it; ctx.toast(if (it) s.testOn else s.testOff) })
+                    }
+                }
                 Text(
                     s.madeWith, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp),
@@ -157,7 +180,7 @@ fun SettingsTab() {
 
 /** الخطوط: المدمجة + إضافة خطوط من الموبايل للنص والتوقيع. */
 @Composable
-private fun FontsCard() {
+private fun FontsCard(onPro: () -> Unit) {
     val ctx = LocalContext.current
     val s = LocalStr.current
     val scope = rememberCoroutineScope()
@@ -198,7 +221,7 @@ private fun FontsCard() {
             }
         }
         OutlinedButton(onClick = {
-            importer.launch(arrayOf("font/ttf", "font/otf", "font/*", "application/x-font-ttf", "application/x-font-otf", "application/font-sfnt", "application/octet-stream"))
+            if (!Pro.active) onPro() else importer.launch(arrayOf("font/ttf", "font/otf", "font/*", "application/x-font-ttf", "application/x-font-otf", "application/font-sfnt", "application/octet-stream"))
         }) {
             Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
             HGap(6)
@@ -210,6 +233,38 @@ private fun FontsCard() {
             title = s.deleteFont, text = f.name, confirm = s.delete, destructive = true,
             onConfirm = { FontRegistry.delete(f); toDelete = null }, onDismiss = { toDelete = null },
         )
+    }
+}
+
+/** كارت Pro في الإعدادات. */
+@Composable
+private fun ProCard(onPro: () -> Unit) {
+    val s = LocalStr.current
+    val active = Pro.active
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)))
+            .bouncyClick(onClick = onPro)
+            .padding(18.dp)
+            .testTag("proCard"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.WorkspacePremium, null, tint = Color.White)
+        }
+        HGap(12)
+        Column(Modifier.weight(1f)) {
+            Text(s.proTitle, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(if (active) s.youArePro else s.getProSub, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
+        }
+        if (!active) {
+            Text(
+                s.getPro, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 

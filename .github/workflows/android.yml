@@ -50,6 +50,29 @@ jobs:
           ./gradlew assembleRelease --stacktrace
           rm -f "$RUNNER_TEMP/release.p12"
 
+      # نسخة متجر جوجل بلاي (AAB): من غير زرار تجربة Pro، وبأرقام AdMob الحقيقية لو اتحطت في Variables
+      - name: Build Play Store bundle
+        id: aab
+        continue-on-error: true
+        env:
+          KEY_B64: ${{ secrets.NARU_KEYSTORE_B64 }}
+          NARU_KEY_PASS: ${{ secrets.NARU_KEY_PASS }}
+          ADMOB_APP: ${{ vars.ADMOB_APP_ID }}
+          ADMOB_NATIVE: ${{ vars.ADMOB_NATIVE_ID }}
+        run: |
+          ARGS="-Pnaru.store=true"
+          [ -n "$ADMOB_APP" ] && ARGS="$ARGS -Pnaru.admobAppId=$ADMOB_APP"
+          [ -n "$ADMOB_NATIVE" ] && ARGS="$ARGS -Pnaru.admobNative=$ADMOB_NATIVE"
+          if [ -n "$KEY_B64" ] && [ -n "$NARU_KEY_PASS" ]; then
+            echo "$KEY_B64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/release.p12"
+            export NARU_KEYSTORE="$RUNNER_TEMP/release.p12"
+          else
+            echo "::warning::Play bundle is signed with the debug key (Google Play will reject it until the signing secrets are added)"
+          fi
+          [ -z "$ADMOB_APP" ] && echo "::warning::ADMOB_APP_ID variable is missing: the bundle uses Google's test ads"
+          ./gradlew bundleRelease $ARGS --stacktrace
+          rm -f "$RUNNER_TEMP/release.p12"
+
       - name: Collect APK
         run: |
           mkdir -p out
@@ -58,7 +81,10 @@ jobs:
           else
             cp app/build/outputs/apk/debug/app-debug.apk out/Naru-Scanner.apk; V=debug
           fi
-          echo "$V ${GITHUB_SHA::7} $(date -u +%Y-%m-%dT%H:%MZ)" > out/BUILD.txt
+          if [ -f app/build/outputs/bundle/release/app-release.aab ]; then
+            cp app/build/outputs/bundle/release/app-release.aab out/Naru-Scanner-store.aab
+          fi
+          echo "$V ${GITHUB_SHA::7} $(date -u +%Y-%m-%dT%H:%MZ) signed=${{ steps.rel.outputs.signed }} versionCode=$((100 + GITHUB_RUN_NUMBER))" > out/BUILD.txt
           ls -la out; cat out/BUILD.txt
 
       - uses: actions/upload-artifact@v4
@@ -76,6 +102,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add Naru-Scanner.apk BUILD.txt
+          [ -f Naru-Scanner-store.aab ] && git add Naru-Scanner-store.aab
           git commit -qm "APK from ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk
 

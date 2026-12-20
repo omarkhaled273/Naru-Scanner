@@ -29,6 +29,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.naru.scanner.TestUtil.log
 import com.naru.scanner.data.Library
+import com.naru.scanner.pro.Pro
+import androidx.compose.ui.test.longClick
+import org.junit.Assert.assertEquals
 import com.naru.scanner.pdf.PageFit
 import com.naru.scanner.pdf.PdfOps
 import com.naru.scanner.scan.ScanSession
@@ -122,8 +125,17 @@ class UiTour {
         log("shot $name")
     }
 
+    private fun longPress(tag: String) {
+        compose.onNodeWithTag(tag).performTouchInput { longClick() }
+        pause(800)
+    }
+
+    private fun count(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().size
+
     @Test
     fun tour() {
+        // أول الجولة بالنسخة المجانية (علامة + إعلانات + PRO)
+        Pro.testMode = false
         seed()
         inst.uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.CAMERA)
         Prefs.lang = Lang.AR
@@ -149,6 +161,36 @@ class UiTour {
             tap("غامق")
             tap("نارو")
             tap("الرئيسية")
+
+            // النسخة المجانية: زرار PRO وشاشة الاشتراك
+            compose.onNodeWithTag("homePro").performClick()
+            shot("p01_paywall")
+            back()
+
+            // تحديد أكتر من ملف (دوسة مطوّلة)
+            tap("المستندات")
+            longPress("doc:فاتورة كهرباء.pdf")
+            compose.onNodeWithTag("doc:عقد إيجار.pdf").performClick()
+            shot("s01_multi_select")
+            assertEquals(1, count("2 محدد"))
+            compose.onNodeWithTag("selectAll").performClick()
+            shot("s02_select_all")
+            assertEquals(1, count("4 محدد"))
+            back()
+            assertEquals(0, count("4 محدد"))
+            compose.onNodeWithContentDescription("شبكة").performClick()
+            longPress("doc:كشف حساب.pdf")
+            shot("s03_grid_select")
+            compose.onNodeWithTag("deleteSelected").performClick()
+            shot("s04_delete_confirm")
+            tap("إلغاء")
+            back()
+            compose.onNodeWithContentDescription("قائمة").performClick()
+            assertEquals(4, Library.list(ctx).size)
+            tap("الرئيسية")
+            // باقي الجولة (المحرر بالأدوات المتقدمة) كـ Pro
+            Pro.testMode = true
+            pause()
 
             // العارض: زوم وسحب في كل الاتجاهات
             tap("المستندات")

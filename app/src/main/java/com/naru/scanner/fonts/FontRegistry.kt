@@ -66,6 +66,11 @@ object FontRegistry {
 
     fun all(): List<FontSpec> = bundled + userFonts
 
+    /** الخطوط المجانية. الباقي (وإضافة خطوط) في Pro. */
+    private val free = setOf(DEFAULT, "cairo", "almarai")
+
+    fun usable(id: String): Boolean = id in free || com.naru.scanner.pro.Pro.active
+
     fun byId(id: String?): FontSpec = all().firstOrNull { it.id == id } ?: bundled[0]
 
     /** الخط الأساسي (من غير عريض/مائل). */

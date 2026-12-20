@@ -202,7 +202,7 @@ fun CommentDialog(initial: String, onDismiss: () -> Unit, onDelete: (() -> Unit)
 
 /** اختيار الخط + إضافة خط من الموبايل. */
 @Composable
-fun FontPickerDialog(selected: String, sample: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun FontPickerDialog(selected: String, sample: String, onDismiss: () -> Unit, onPro: () -> Unit = {}, onPick: (String) -> Unit) {
     val s = LocalStr.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -220,11 +220,12 @@ fun FontPickerDialog(selected: String, sample: String, onDismiss: () -> Unit, on
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(FontRegistry.all(), key = { it.id }) { f ->
-                        FontRow(f, ar, sample.ifBlank { s.fontSample }, f.id == selected) { onPick(f.id) }
+                        val ok = FontRegistry.usable(f.id)
+                        FontRow(f, ar, sample.ifBlank { s.fontSample }, f.id == selected, locked = !ok) { if (ok) onPick(f.id) else onPro() }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { importer.launch(arrayOf("font/ttf", "font/otf", "font/*", "application/x-font-ttf", "application/x-font-otf", "application/font-sfnt", "application/octet-stream")) }) {
+                    OutlinedButton(onClick = { if (!com.naru.scanner.pro.Pro.active) onPro() else importer.launch(arrayOf("font/ttf", "font/otf", "font/*", "application/x-font-ttf", "application/x-font-otf", "application/font-sfnt", "application/octet-stream")) }) {
                         Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(s.addFont)
@@ -238,7 +239,7 @@ fun FontPickerDialog(selected: String, sample: String, onDismiss: () -> Unit, on
 }
 
 @Composable
-fun FontRow(f: FontSpec, ar: Boolean, sample: String, selected: Boolean, onClick: () -> Unit) {
+fun FontRow(f: FontSpec, ar: Boolean, sample: String, selected: Boolean, locked: Boolean = false, onClick: () -> Unit) {
     val bg = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).background(bg).padding(horizontal = 20.dp, vertical = 10.dp),
@@ -251,7 +252,8 @@ fun FontRow(f: FontSpec, ar: Boolean, sample: String, selected: Boolean, onClick
             )
             Text(f.label(ar), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (selected) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary)
+        if (locked) com.naru.scanner.ui.common.ProBadge()
+        else if (selected) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary)
     }
 }
 

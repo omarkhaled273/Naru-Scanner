@@ -99,15 +99,23 @@ private val Tool.input: InputKind
         else -> InputKind.PDF
     }
 
+/** ملفات جاية جاهزة للأداة (مثلاً دمج الملفات المحددة من المستندات). */
+object ToolPrefill {
+    private var files: List<File> = emptyList()
+    fun set(f: List<File>) { files = f }
+    fun take(): List<File> = files.also { files = emptyList() }
+}
+
 @Composable
 fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
     val ctx = LocalContext.current
     val s = LocalStr.current
     val scope = rememberCoroutineScope()
 
-    val inputs = remember { mutableStateListOf<File>().apply { if (initial != null) add(initial) } }
+    val prefill = remember { ToolPrefill.take() }
+    val inputs = remember { mutableStateListOf<File>().apply { if (prefill.isNotEmpty()) addAll(prefill) else if (initial != null) add(initial) } }
     val images = remember { mutableStateListOf<Uri>() }
-    var picking by remember { mutableStateOf(initial == null && (tool.input == InputKind.PDF || tool.input == InputKind.MULTI_PDF)) }
+    var picking by remember { mutableStateOf(initial == null && prefill.isEmpty() && (tool.input == InputKind.PDF || tool.input == InputKind.MULTI_PDF)) }
     var addingMore by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<Float?>(null) }

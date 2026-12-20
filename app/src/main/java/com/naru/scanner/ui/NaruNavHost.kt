@@ -22,6 +22,8 @@ import com.naru.scanner.scan.CameraScreen
 import com.naru.scanner.scan.CropScreen
 import com.naru.scanner.scan.ReviewScreen
 import com.naru.scanner.ui.editor.EditorScreen
+import com.naru.scanner.pro.Pro
+import com.naru.scanner.ui.pro.ProScreen
 import com.naru.scanner.ui.home.HomeScreen
 import com.naru.scanner.ui.organize.OrganizeScreen
 import com.naru.scanner.ui.tool.ToolScreen
@@ -34,6 +36,8 @@ import java.io.File
 object Routes {
     const val HOME = "home"
     const val CAMERA = "camera"
+    const val PRO = "pro"
+    const val VIEWER_PATTERN = "viewer?path={path}"
     private fun enc(f: File) = Uri.encode(f.absolutePath)
     fun viewer(f: File) = "viewer?path=${enc(f)}"
     fun organize(f: File) = "organize?path=${enc(f)}"
@@ -43,6 +47,7 @@ object Routes {
 
 /** بيفتح الأداة المناسبة لملف معيّن. */
 fun NavHostController.openTool(t: Tool, f: File?) {
+    if (t.pro && !Pro.active) { navigate(Routes.PRO); return }
     when {
         t == Tool.SCAN -> navigate(Routes.CAMERA)
         t == Tool.ORGANIZE && f != null -> navigate(Routes.organize(f))
@@ -66,10 +71,10 @@ fun NaruNavHost(incomingPdf: Uri?, onIncomingHandled: () -> Unit) {
 
     LaunchedEffect(incomingPdf) {
         val uri = incomingPdf ?: return@LaunchedEffect
-        val f = withContext(Dispatchers.IO) { runCatching { Library.importUri(ctx, uri) }.getOrNull() }
+        // بنعرضه من نسخة مؤقتة: مفيش نسخة بتتحفظ إلا لو عدّلت وحفظت
+        val f = withContext(Dispatchers.IO) { runCatching { Library.openExternal(ctx, uri) }.getOrNull() }
         onIncomingHandled()
         if (f != null) {
-            PublicFolder.syncAsync(ctx)
             nav.navigate(Routes.viewer(f))
         } else {
             ctx.toast(I18n.s.cantOpen)
@@ -92,11 +97,12 @@ fun NaruNavHost(incomingPdf: Uri?, onIncomingHandled: () -> Unit) {
     ) {
         composable(Routes.HOME) { HomeScreen(nav) }
         composable(Routes.CAMERA) { CameraScreen(nav) }
+        composable(Routes.PRO) { ProScreen(nav) }
         composable("review") { ReviewScreen(nav) }
         composable("crop/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
             CropScreen(nav, e.arguments?.getLong("id") ?: -1L)
         }
-        composable("viewer?path={path}", arguments = pathArg) { e ->
+        composable(Routes.VIEWER_PATTERN, arguments = pathArg) { e ->
             val path = e.arguments?.getString("path")
             if (path != null) ViewerScreen(nav, File(path))
         }

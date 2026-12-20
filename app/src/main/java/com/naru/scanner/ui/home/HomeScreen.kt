@@ -2,6 +2,22 @@
 
 package com.naru.scanner.ui.home
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.automirrored.outlined.MergeType
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
+import com.naru.scanner.ads.NativeAdCard
+import com.naru.scanner.pro.Pro
+import com.naru.scanner.ui.common.ProBadge
+import com.naru.scanner.ui.tool.ToolPrefill
+import com.naru.scanner.util.shareFiles
+
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -143,6 +159,16 @@ fun HomeScreen(nav: NavHostController) {
     val onImport = { importPdf.launch(arrayOf("application/pdf")) }
     val onScan = { nav.navigate(Routes.CAMERA) }
     val actions = rememberDocActions(nav) { refresh++ }
+    // تحديد أكتر من ملف في المستندات
+    val selection = remember { mutableStateListOf<String>() }
+    val selecting = selection.isNotEmpty() && tab == 1
+    LaunchedEffect(tab) { if (tab != 1) selection.clear() }
+    LaunchedEffect(docs) {
+        val have = docs.orEmpty().map { it.absolutePath }.toSet()
+        selection.retainAll { it in have }
+    }
+    BackHandler(enabled = selecting) { selection.clear() }
+    val picked = { docs.orEmpty().filter { it.absolutePath in selection } }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AnimatedContent(
@@ -152,14 +178,67 @@ fun HomeScreen(nav: NavHostController) {
         ) { t ->
             when (t) {
                 0 -> HomeTab(docs, nav, actions, onScan, onImport, onSeeAll = { tab = 1 })
-                1 -> DocsTab(docs, nav, actions, onScan, onImport)
+                1 -> DocsTab(docs, nav, actions, onScan, onImport, selection)
                 2 -> ToolsTab(onTool = { tool -> nav.openTool(tool, null) })
-                else -> SettingsTab()
+                else -> SettingsTab(onPro = { nav.navigate(Routes.PRO) })
             }
         }
-        NaruBottomBar(tab = tab, onTab = { tab = it }, onScan = onScan, modifier = Modifier.align(Alignment.BottomCenter))
+        AnimatedContent(
+            targetState = selecting,
+            transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut()) },
+            modifier = Modifier.align(Alignment.BottomCenter),
+            label = "bar",
+        ) { sel ->
+            if (sel) {
+                SelectionBar(
+                    count = selection.size,
+                    onShare = { ctx.shareFiles(picked()) },
+                    onMerge = {
+                        val list = picked()
+                        if (list.size < 2) ctx.toast(s.pickTwo) else {
+                            ToolPrefill.set(list)
+                            selection.clear()
+                            nav.openTool(Tool.MERGE, null)
+                        }
+                    },
+                    onDelete = { actions.deletingMany = picked() },
+                )
+            } else {
+                NaruBottomBar(tab = tab, onTab = { tab = it }, onScan = onScan, modifier = Modifier)
+            }
+        }
     }
     if (importing) ProgressDialog(s.importing, null)
+}
+
+/** شريط الأوامر تحت لما تحدد ملفات. */
+@Composable
+private fun SelectionBar(count: Int, onShare: () -> Unit, onMerge: () -> Unit, onDelete: () -> Unit) {
+    val s = LocalStr.current
+    Surface(
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 14.dp,
+        tonalElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp).height(70.dp),
+    ) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarAction(s.share, Icons.Outlined.Share, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f), onShare)
+            BarAction(s.mergeShort, Icons.AutoMirrored.Outlined.MergeType, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f).alpha(if (count >= 2) 1f else 0.45f), onMerge)
+            BarAction(s.delete, Icons.Outlined.Delete, MaterialTheme.colorScheme.error, Modifier.weight(1f).testTag("deleteSelected"), onDelete)
+        }
+    }
+}
+
+@Composable
+private fun BarAction(label: String, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp)).bouncyClick(onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, label, tint = tint, modifier = Modifier.size(24.dp))
+        Text(label, color = tint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
 }
 
 @Composable
@@ -244,6 +323,20 @@ private fun HomeTab(
                     Text(if (hour < 15) s.greetMorning else s.greetEvening, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(s.appName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
+                if (!Pro.active) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(50))
+                            .background(Brush.linearGradient(listOf(Color(0xFFFFB020), Color(0xFFFF7A3D))))
+                            .bouncyClick { nav.navigate(Routes.PRO) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("homePro"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.WorkspacePremium, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        HGap(4)
+                        Text("PRO", color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
                 IconButton(onClick = onImport) { Icon(Icons.Outlined.FolderOpen, s.importPdf) }
             }
         }
@@ -270,6 +363,8 @@ private fun HomeTab(
                 }
             }
         }
+        // إعلان Native واحد بس (النسخة المجانية)
+        item { NativeAdCard(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) }
         item { FeatureCard { nav.openTool(Tool.EXTRACT_IMAGES, null) } }
     }
 }
@@ -365,7 +460,10 @@ private fun QuickAction(t: Tool, onClick: () -> Unit) {
         Box(
             Modifier.size(60.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
-        ) { IconBadge(t.icon, t.tint, 44) }
+        ) {
+            IconBadge(t.icon, t.tint, 44)
+            if (t.pro && !Pro.active) ProBadge(Modifier.align(Alignment.TopEnd).padding(2.dp))
+        }
         Text(
             t.title(s), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),

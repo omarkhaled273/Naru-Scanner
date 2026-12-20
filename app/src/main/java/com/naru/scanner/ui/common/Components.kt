@@ -10,6 +10,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -82,7 +83,8 @@ import java.io.File
 
 /** ضغطة بنطّة خفيفة (scale) زي التطبيقات الحديثة. */
 @Composable
-fun Modifier.bouncyClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.bouncyClick(enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -92,7 +94,10 @@ fun Modifier.bouncyClick(enabled: Boolean = true, onClick: () -> Unit): Modifier
     )
     return this
         .graphicsLayer { scaleX = scale; scaleY = scale }
-        .clickable(interactionSource = src, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
+        .then(
+            if (onLongClick == null) Modifier.clickable(interactionSource = src, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
+            else Modifier.combinedClickable(interactionSource = src, indication = LocalIndication.current, enabled = enabled, onLongClick = onLongClick, onClick = onClick),
+        )
 }
 
 @Composable
@@ -344,4 +349,19 @@ fun LabeledRow(label: String, content: @Composable () -> Unit) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         content()
     }
+}
+
+/** شارة PRO صغيرة على الأدوات المدفوعة. */
+@Composable
+fun ProBadge(modifier: Modifier = Modifier) {
+    Text(
+        "PRO",
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+        color = Color.White,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFFB020), Color(0xFFFF7A3D))))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }

@@ -20,10 +20,11 @@ import com.naru.scanner.i18n.Str
 
 enum class ToolCat { CREATE, EDIT, ORGANIZE, SECURE }
 
-enum class Tool(val id: String, val icon: ImageVector, val cat: ToolCat, val tint: Color) {
+/** pro = متاحة في Naru Scanner Pro بس. */
+enum class Tool(val id: String, val icon: ImageVector, val cat: ToolCat, val tint: Color, val pro: Boolean = false) {
     SCAN("scan", Icons.Outlined.CameraAlt, ToolCat.CREATE, Color(0xFFFF7A1A)),
     IMAGES_TO_PDF("images", Icons.Outlined.AddPhotoAlternate, ToolCat.CREATE, Color(0xFF2F7BFF)),
-    EXTRACT_IMAGES("extract", Icons.Outlined.Collections, ToolCat.CREATE, Color(0xFF12B886)),
+    EXTRACT_IMAGES("extract", Icons.Outlined.Collections, ToolCat.CREATE, Color(0xFF12B886), pro = true),
     PDF_TO_IMAGES("render", Icons.Outlined.Image, ToolCat.CREATE, Color(0xFF8B5CF6)),
     EDIT("edit", Icons.Outlined.Edit, ToolCat.EDIT, Color(0xFFFF5C8A)),
     WATERMARK("watermark", Icons.AutoMirrored.Outlined.BrandingWatermark, ToolCat.EDIT, Color(0xFF22C3EE)),
@@ -32,8 +33,8 @@ enum class Tool(val id: String, val icon: ImageVector, val cat: ToolCat, val tin
     MERGE("merge", Icons.AutoMirrored.Outlined.MergeType, ToolCat.ORGANIZE, Color(0xFF12B886)),
     SPLIT("split", Icons.Outlined.ContentCut, ToolCat.ORGANIZE, Color(0xFFFF7A1A)),
     COMPRESS("compress", Icons.Outlined.UnfoldLess, ToolCat.SECURE, Color(0xFF2F7BFF)),
-    PROTECT("protect", Icons.Outlined.Lock, ToolCat.SECURE, Color(0xFFEF4444)),
-    UNLOCK("unlock", Icons.Outlined.LockOpen, ToolCat.SECURE, Color(0xFF8B5CF6));
+    PROTECT("protect", Icons.Outlined.Lock, ToolCat.SECURE, Color(0xFFEF4444), pro = true),
+    UNLOCK("unlock", Icons.Outlined.LockOpen, ToolCat.SECURE, Color(0xFF8B5CF6), pro = true);
 
     fun title(s: Str): String = when (this) {
         SCAN -> s.tScan

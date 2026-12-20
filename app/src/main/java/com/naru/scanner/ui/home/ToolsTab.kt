@@ -1,5 +1,9 @@
 package com.naru.scanner.ui.home
 
+import androidx.compose.foundation.layout.Spacer
+import com.naru.scanner.pro.Pro
+import com.naru.scanner.ui.common.ProBadge
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,7 +107,11 @@ private fun ToolCard(t: Tool, onClick: () -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        IconBadge(t.icon, t.tint, 46)
+        Row(verticalAlignment = Alignment.Top) {
+            IconBadge(t.icon, t.tint, 46)
+            Spacer(Modifier.weight(1f))
+            if (t.pro && !Pro.active) ProBadge()
+        }
         Column {
             Text(t.title(s), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(

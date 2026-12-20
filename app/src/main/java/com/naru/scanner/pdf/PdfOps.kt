@@ -101,7 +101,9 @@ object PdfOps {
 
     fun pageCount(file: File, password: String? = null): Int = open(file, password).use { it.numberOfPages }
 
-    internal fun PDDocument.saveTo(out: File) {
+    internal fun PDDocument.saveTo(out: File, brand: Boolean = true) {
+        // النسخة المجانية: علامة Naru Scanner صغيرة تحت كل صفحة (مرة واحدة بس)
+        if (brand) runCatching { if (Branding.enabled) Branding.apply(this) else Branding.strip(this) }
         out.parentFile?.mkdirs()
         val tmp = File(out.parentFile, out.name + "." + System.nanoTime() + ".tmp")
         try {
@@ -126,7 +128,7 @@ object PdfOps {
         }
     }
 
-    private fun overlay(doc: PDDocument, page: PDPage, block: (PDPageContentStream, PageGeom) -> Unit) {
+    internal fun overlay(doc: PDDocument, page: PDPage, block: (PDPageContentStream, PageGeom) -> Unit) {
         val g = geom(page)
         PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
             cs.transform(g.matrix)
@@ -180,7 +182,9 @@ object PdfOps {
             files.forEach { m.addSource(it) }
             m.setDestinationFileName(tmp.absolutePath)
             m.mergeDocuments(MemoryUsageSetting.setupTempFileOnly())
-            Library.replace(tmp, out)
+            // العلامة (أو شيلها في Pro) محتاجة نفتح الناتج ونحفظه تاني
+            PDDocument.load(tmp, MemoryUsageSetting.setupTempFileOnly()).use { it.saveTo(out) }
+            tmp.delete()
         } finally {
             if (tmp.exists()) tmp.delete()
         }
@@ -396,17 +400,18 @@ object PdfOps {
         }
     }
 
-    fun unlock(src: File, password: String?, out: File) {
+    fun unlock(src: File, password: String?, out: File, brand: Boolean = true) {
         open(src, password).use { doc ->
             doc.setAllSecurityToBeRemoved(true)
-            doc.saveTo(out)
+            doc.saveTo(out, brand)
         }
     }
 
-    /** نسخة مؤقتة من غير باسورد عشان PdfRenderer يقدر يعرضها. */
+    /** نسخة مؤقتة من غير باسورد (بنفس الاسم) عشان PdfRenderer يقدر يعرضها. */
     fun decryptToTemp(ctx: Context, src: File, password: String): File {
-        val out = File(Library.workDir(ctx), "open_" + System.nanoTime() + ".pdf")
-        unlock(src, password, out)
+        val dir = File(Library.viewOnlyDir(ctx), System.nanoTime().toString()).also { it.mkdirs() }
+        val out = File(dir, src.name)
+        unlock(src, password, out, brand = false)
         return out
     }
 }

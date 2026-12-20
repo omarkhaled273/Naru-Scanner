@@ -11,9 +11,18 @@ android {
         applicationId = "com.naru.scanner"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // كل بناء على GitHub رقمه أكبر من اللي قبله (جوجل بلاي بيطلب كده)
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // نسخة المتجر: من غير زرار تجربة Pro
+        val store = (project.findProperty("naru.store") as String?) == "true"
+        buildConfigField("boolean", "TEST_UNLOCK", if (store) "false" else "true")
+        val admobApp = (project.findProperty("naru.admobAppId") as String?) ?: "ca-app-pub-3940256099942544~3347511713"
+        val admobNative = (project.findProperty("naru.admobNative") as String?) ?: "ca-app-pub-3940256099942544/2247696110"
+        manifestPlaceholders["admobAppId"] = admobApp
+        buildConfigField("String", "ADMOB_NATIVE", "\"$admobNative\"")
     }
 
     // debug: مفتاح تجريبي ثابت (نفس اللي في Naru DM).
@@ -57,6 +66,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
@@ -90,6 +100,11 @@ dependencies {
     implementation("androidx.camera:camera-view:1.3.4")
     // محرك PDF: استخراج الصور الأصلية، الدمج، التقسيم، الحماية، التعديل
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    // الدفع من Google Play (اشتراك شهري/سنوي + شراء مرة واحدة)
+    implementation("com.android.billingclient:billing-ktx:7.0.0")
+    // إعلانات Native خفيفة (AdMob) + موافقة المستخدم (UMP)
+    implementation("com.google.android.gms:play-services-ads:23.1.0")
+    implementation("com.google.android.ump:user-messaging-platform:2.2.0")
 
     // اختبارات على محاكي أندرويد حقيقي (GitHub Actions)
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

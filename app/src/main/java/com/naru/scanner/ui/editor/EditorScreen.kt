@@ -1,5 +1,8 @@
 package com.naru.scanner.ui.editor
 
+import com.naru.scanner.pro.Pro
+import com.naru.scanner.ui.Routes
+
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -223,10 +226,17 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
         }
     }
 
+    // ملف مفتوح من برّه: أول حفظ بيعمل نسخة في ملفاتك بنفس الاسم (من غير سؤال)
+    val external = remember(file) { Library.isExternal(ctx, file) }
+
     fun save(overwrite: Boolean) {
         saving = true
         scope.launch(Dispatchers.Main) {
-            val out = if (overwrite) file else Library.newFile(ctx, stripPdf(file.name) + " - " + s.sufEdited)
+            val out = when {
+                external -> Library.newFile(ctx, stripPdf(file.name))
+                overwrite -> file
+                else -> Library.newFile(ctx, stripPdf(file.name) + " - " + s.sufEdited)
+            }
             val snapshot = state.doc
             val r = withContext(Dispatchers.IO) { runCatching { PdfEditor.apply(file, out, snapshot) } }
             saving = false
@@ -249,7 +259,7 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
                 }
                 IconButton(onClick = { state.redo() }, enabled = state.canRedo) { Icon(Icons.AutoMirrored.Outlined.Redo, s.redo) }
                 Button(
-                    onClick = { askSave = true }, enabled = state.dirty && !saving,
+                    onClick = { if (external) save(false) else askSave = true }, enabled = state.dirty && !saving,
                     contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.padding(horizontal = 2.dp),
                 ) { Text(s.save, fontWeight = FontWeight.Bold) }
                 Box {
@@ -336,9 +346,10 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
                     }
                 }
                 ToolBar(tool) { t ->
-                    when (t) {
-                        Tool.SIGN -> { selectedId = null; signOpen = true }
-                        Tool.IMAGE -> { selectedId = null; pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    when {
+                        t in PRO_TOOLS && !Pro.active -> nav.navigate(Routes.PRO)
+                        t == Tool.SIGN -> { selectedId = null; signOpen = true }
+                        t == Tool.IMAGE -> { selectedId = null; pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                         else -> { tool = t; selectedId = null }
                     }
                 }
@@ -434,6 +445,7 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
         FontPickerDialog(
             selected = cur0, sample = sample,
             onDismiss = { fontFor = null },
+            onPro = { fontFor = null; nav.navigate(Routes.PRO) },
             onPick = { f ->
                 Prefs.putString("edFont", f)
                 if (target == -1L) styles.text = styles.text.copy(font = f) else edit.set(target) { it.copy(font = f) }
@@ -492,12 +504,15 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
             onDismissRequest = { saveFirst = false },
             title = { Text(s.saveFirst) },
             text = { Text(s.saveFirstBody) },
-            confirmButton = { TextButton(onClick = { saveFirst = false; askSave = true }) { Text(s.save) } },
+            confirmButton = { TextButton(onClick = { saveFirst = false; if (external) save(false) else askSave = true }) { Text(s.save) } },
             dismissButton = { TextButton(onClick = { saveFirst = false }) { Text(s.cancel) } },
         )
     }
     if (saving) ProgressDialog(s.saving, null)
 }
+
+/** أدوات التعديل المتقدمة (Pro). */
+private val PRO_TOOLS = setOf(Tool.SHAPE, Tool.NOTE, Tool.COVER)
 
 @Composable
 private fun ToolBar(selected: Tool, onPick: (Tool) -> Unit) {
@@ -516,7 +531,7 @@ private fun ToolBar(selected: Tool, onPick: (Tool) -> Unit) {
     )
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)) {
         tools.forEach { (t, label, icon) ->
-            ToolChip(icon = { c -> Icon(icon, label, tint = c) }, label = label, selected = selected == t) { onPick(t) }
+            ToolChip(icon = { c -> Icon(icon, label, tint = c) }, label = label, selected = selected == t, locked = t in PRO_TOOLS && !Pro.active) { onPick(t) }
         }
     }
     Spacer(Modifier.width(1.dp))

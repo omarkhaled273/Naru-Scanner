@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatAlignLeft
@@ -45,7 +47,6 @@ import androidx.compose.material.icons.outlined.FlipToFront
 import androidx.compose.material.icons.outlined.FormatAlignCenter
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatItalic
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.RotateLeft
 import androidx.compose.material.icons.outlined.RotateRight
@@ -518,14 +519,22 @@ fun PagesPanel(
 
 /** زرار أداة في الشريط اللي تحت. */
 @Composable
-fun ToolChip(icon: @Composable (Color) -> Unit, label: String, selected: Boolean, onClick: () -> Unit) {
+fun ToolChip(icon: @Composable (Color) -> Unit, label: String, selected: Boolean, locked: Boolean = false, onClick: () -> Unit) {
     val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent, label = "tc")
     Column(
         Modifier.clip(RoundedCornerShape(16.dp)).background(bg).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp).width(54.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon(fg) }
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            icon(fg)
+            if (locked) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-4).dp).size(14.dp).clip(CircleShape).background(Color(0xFFFF8A3D)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.Lock, null, tint = Color.White, modifier = Modifier.size(9.dp)) }
+            }
+        }
         Text(label, style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }

@@ -50,6 +50,7 @@ import java.io.File
 class DocActions(val nav: NavHostController, private val startExport: (File) -> Unit) {
     var renaming by mutableStateOf<File?>(null)
     var deleting by mutableStateOf<File?>(null)
+    var deletingMany by mutableStateOf<List<File>?>(null)
 
     fun export(f: File) = startExport(f)
 }
@@ -104,6 +105,22 @@ fun rememberDocActions(nav: NavHostController, onChanged: () -> Unit): DocAction
                 onChanged()
             },
             onDismiss = { actions.deleting = null },
+        )
+    }
+    actions.deletingMany?.let { list ->
+        ConfirmDialog(
+            title = s.deleteManyTitle(list.size),
+            text = s.deleteManyBody,
+            confirm = s.delete,
+            destructive = true,
+            onConfirm = {
+                actions.deletingMany = null
+                list.forEach { it.delete() }
+                Thumbs.invalidate()
+                PublicFolder.syncAsync(ctx)
+                onChanged()
+            },
+            onDismiss = { actions.deletingMany = null },
         )
     }
     return actions

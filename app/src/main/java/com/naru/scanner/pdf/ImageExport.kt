@@ -70,6 +70,8 @@ object ImageExport {
                 continue
             }
             if (x !is PDImageXObject) continue
+            // لوجو علامة Naru Scanner مش من صور الملف
+            if (x.cosObject.getBoolean(Branding.KEY, false)) continue
             if (!seen.add(x.cosObject)) continue
             if (x.isStencil) continue
             if (skipSmall && (x.width < 64 || x.height < 64)) {

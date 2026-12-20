@@ -160,7 +160,7 @@ object ScanSession {
         var n = 0
         cpu.withLock {
             list.forEachIndexed { i, p ->
-                val b = ScanProcessor.render(ctx, p, maxSide) ?: return@forEachIndexed
+                val b = ScanProcessor.render(ctx, p, maxSide)?.let { com.naru.scanner.pdf.Branding.stamp(it) } ?: return@forEachIndexed
                 withContext(Dispatchers.IO) {
                     MediaSaver.save(ctx, folder, String.format(Locale.US, "scan_%03d.jpg", i + 1), "image/jpeg") {
                         b.compress(Bitmap.CompressFormat.JPEG, 95, it)
