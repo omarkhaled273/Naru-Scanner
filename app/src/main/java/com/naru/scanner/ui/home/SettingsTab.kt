@@ -5,6 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.ui.platform.testTag
 import com.naru.scanner.pro.Pro
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -256,14 +257,12 @@ private fun ProCard(onPro: () -> Unit) {
         }
         HGap(12)
         Column(Modifier.weight(1f)) {
-            Text(s.proTitle, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(s.proTitle, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1)
             Text(if (active) s.youArePro else s.getProSub, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
         }
-        if (!active) {
-            Text(
-                s.getPro, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 14.dp, vertical = 8.dp),
-            )
+        HGap(8)
+        Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, s.getPro, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

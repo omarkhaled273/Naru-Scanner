@@ -324,17 +324,14 @@ private fun HomeTab(
                     Text(s.appName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 if (!Pro.active) {
-                    Row(
-                        Modifier.clip(RoundedCornerShape(50))
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape)
                             .background(Brush.linearGradient(listOf(Color(0xFFFFB020), Color(0xFFFF7A3D))))
                             .bouncyClick { nav.navigate(Routes.PRO) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
                             .testTag("homePro"),
-                        verticalAlignment = Alignment.CenterVertically,
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.WorkspacePremium, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        HGap(4)
-                        Text("PRO", color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelMedium)
+                        Icon(Icons.Outlined.WorkspacePremium, s.proTitle, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                 }
                 IconButton(onClick = onImport) { Icon(Icons.Outlined.FolderOpen, s.importPdf) }

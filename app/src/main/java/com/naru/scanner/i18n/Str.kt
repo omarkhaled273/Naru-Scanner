@@ -481,7 +481,15 @@ class Str(val ar: Boolean) {
     val free = t("مجاني", "Free")
     // تحديد ملفات
     fun selectedN(n: Int) = t("$n محدد", "$n selected")
-    fun deleteManyTitle(n: Int) = t("حذف $n ملف؟", if (n == 1) "Delete 1 file?" else "Delete $n files?")
+    fun deleteManyTitle(n: Int) = t(
+        when {
+            n == 1 -> "حذف ملف واحد؟"
+            n == 2 -> "حذف ملفين؟"
+            n in 3..10 -> "حذف $n ملفات؟"
+            else -> "حذف $n ملف؟"
+        },
+        if (n == 1) "Delete 1 file?" else "Delete $n files?",
+    )
     val deleteManyBody = t("هيتمسحوا من التطبيق ومن فولدر Naru Scanner.", "They'll be removed from the app and the Naru Scanner folder.")
     val mergeShort = t("دمج", "Merge")
     val pickTwo = t("حدد ملفين على الأقل للدمج", "Select at least two files to merge")
