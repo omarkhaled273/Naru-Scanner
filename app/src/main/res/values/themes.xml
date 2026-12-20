@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.NaruScanner" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/naru_ink</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#FF7A1A</item>
+    </style>
+</resources>

@@ -1,0 +1,12 @@
+package com.naru.scanner
+
+import android.app.Application
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+
+class NaruApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // لازم قبل أي استخدام لـ PdfBox (الخطوط والموارد)
+        PDFBoxResourceLoader.init(applicationContext)
+    }
+}

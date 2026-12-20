@@ -1,0 +1,80 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      # النسخة النهائية (مصغّرة ومحسّنة). لو أسرار التوقيع موجودة بتتوقّع بمفتاحك، غير كده بالمفتاح التجريبي.
+      - name: Build release APK
+        id: rel
+        continue-on-error: true
+        env:
+          KEY_B64: ${{ secrets.NARU_KEYSTORE_B64 }}
+          NARU_KEY_PASS: ${{ secrets.NARU_KEY_PASS }}
+        run: |
+          if [ -n "$KEY_B64" ] && [ -n "$NARU_KEY_PASS" ]; then
+            echo "$KEY_B64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/release.p12"
+            export NARU_KEYSTORE="$RUNNER_TEMP/release.p12"
+            echo "signed=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Signing secrets are missing: release APK is signed with the debug key"
+            echo "signed=no" >> "$GITHUB_OUTPUT"
+          fi
+          ./gradlew assembleRelease --stacktrace
+          rm -f "$RUNNER_TEMP/release.p12"
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk out/Naru-Scanner.apk; V=release
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk out/Naru-Scanner.apk; V=debug
+          fi
+          echo "$V ${GITHUB_SHA::7} $(date -u +%Y-%m-%dT%H:%MZ)" > out/BUILD.txt
+          ls -la out; cat out/BUILD.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naru-scanner-apk
+          path: out/
+
+      # آخر APK دايمًا على فرع apk: رابط تحميل ثابت من الموبايل
+      - name: Publish APK to apk branch
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          git init -q -b apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add Naru-Scanner.apk BUILD.txt
+          git commit -qm "APK from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk

@@ -1,0 +1,89 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.naru.scanner"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.naru.scanner"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    // debug: مفتاح تجريبي ثابت (نفس اللي في Naru DM).
+    // release: مفتاحك الخاص من أسرار GitHub: NARU_KEYSTORE_B64 و NARU_KEY_PASS (مش موجود في الـ repo).
+    val releaseStore: String? = System.getenv("NARU_KEYSTORE")?.takeIf { file(it).exists() }
+    val releasePass: String? = System.getenv("NARU_KEY_PASS")?.takeIf { it.isNotBlank() }
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        if (releaseStore != null && releasePass != null) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storeType = "PKCS12"
+                storePassword = releasePass
+                keyAlias = "naru"
+                keyPassword = releasePass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.14"
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/{DEPENDENCIES,LICENSE*,NOTICE*}"
+        }
+    }
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.navigation:navigation-compose:2.7.7")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // ماسح المستندات من جوجل: كاميرا + قص تلقائي + فلاتر
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
+    // محرك PDF: استخراج الصور الأصلية، الدمج، التقسيم، الحماية، التعديل
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+}
