@@ -86,7 +86,7 @@ class Str(val ar: Boolean) {
     val today = t("النهارده", "Today")
     val yesterday = t("امبارح", "Yesterday")
     val pagesTotalLabel = t("صفحة", "pages")
-    val docsLabel = t("مستند", "docs")
+    fun docsLabel(n: Int) = t("مستند", if (n == 1) "doc" else "docs")
     val storageLabel = t("مساحة", "storage")
 
     // الأدوات

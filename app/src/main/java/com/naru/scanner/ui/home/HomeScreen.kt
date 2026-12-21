@@ -427,7 +427,7 @@ private fun HeroCard(docs: List<File>?, onScan: () -> Unit, onImport: () -> Unit
             }
             if (!docs.isNullOrEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    StatChip("${docs.size}", s.docsLabel)
+                    StatChip("${docs.size}", s.docsLabel(docs.size))
                     StatChip(formatSize(docs.sumOf { it.length() }), s.storageLabel)
                 }
             }
