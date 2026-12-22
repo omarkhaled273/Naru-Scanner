@@ -186,7 +186,7 @@ private fun EnterPin(nav: NavHostController) {
         }),
     ) { pin ->
         busy = true
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val ok = withContext(Dispatchers.Default) { Vault.tryPin(ctx, pin) }
             busy = false
             if (!ok) wrong++
@@ -279,7 +279,7 @@ private fun VaultFiles(nav: NavHostController, onChangePin: () -> Unit) {
 
     fun work(block: suspend () -> Unit) {
         busy = true
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             runCatching { block() }.onFailure { ctx.toast(s.problemWith(it.message ?: "")) }
             busy = false
         }

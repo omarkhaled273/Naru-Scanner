@@ -96,7 +96,7 @@ fun FormScreen(nav: NavHostController, file: File) {
         if (values.isEmpty()) { ctx.toast(s.formNothing); return }
         saving = true
         val v = values.toMap()
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val out = Library.newFile(ctx, stripPdf(file.name) + " - " + s.sufFilled)
             val r = withContext(Dispatchers.IO) { runCatching { PdfForms.fill(file, null, out, v) } }
             saving = false

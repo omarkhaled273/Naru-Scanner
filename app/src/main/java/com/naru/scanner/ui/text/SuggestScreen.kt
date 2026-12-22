@@ -94,7 +94,7 @@ fun SuggestScreen(nav: NavHostController, file: File) {
 
     fun save() {
         saving = true
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val out = withContext(Dispatchers.IO) {
                 runCatching {
                     val base = if (Library.isInLibrary(ctx, file)) file else Library.keep(ctx, file)

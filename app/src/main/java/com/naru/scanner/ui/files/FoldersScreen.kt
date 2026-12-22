@@ -87,7 +87,7 @@ fun FoldersScreen(nav: NavHostController) {
 
     fun open(p: DevicePdf) {
         opening = true
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val f = withContext(Dispatchers.IO) { runCatching { Library.openExternal(ctx, p.uri) }.getOrNull() }
             opening = false
             if (f != null) nav.navigate(Routes.viewer(f)) else ctx.toast(s.cantOpen)

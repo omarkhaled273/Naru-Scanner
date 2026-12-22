@@ -134,6 +134,50 @@ object Ocr {
             }
         }
 
+        /** يوزّع كلمات سطر واحد على الحبر الموجود فعلاً (أكبر فراغات بين الكلمات). */
+        private fun spread(b: Bitmap, lines: MutableList<MutableList<W>>) {
+            val words = lines.flatten()
+            val w = b.width
+            val h = b.height
+            val px = IntArray(w * h)
+            b.getPixels(px, 0, w, 0, 0, w, h)
+            val col = BooleanArray(w)
+            var top = h
+            var bottom = -1
+            for (y in 0 until h) for (x in 0 until w) if ((px[y * w + x] shr 8) and 0xFF < 140) { col[x] = true; if (y < top) top = y; if (y > bottom) bottom = y }
+            val left = col.indexOfFirst { it }
+            val right = col.indexOfLast { it }
+            if (left < 0 || bottom < 0) return
+            // الفراغات (بداية، نهاية) من الأكبر للأصغر
+            val gaps = ArrayList<IntArray>()
+            var i = left
+            while (i <= right) {
+                if (col[i]) { i++; continue }
+                var j = i
+                while (!col[j]) j++
+                gaps.add(intArrayOf(i, j))
+                i = j
+            }
+            val cuts = gaps.sortedByDescending { it[1] - it[0] }.take(words.size - 1).sortedBy { it[0] }
+            val rtl = words.sumOf { a -> a.t.count { PdfText.isRtl(it) } } * 2 >= words.sumOf { a -> a.t.count { it.isLetter() } }
+            val boxes = if (cuts.size == words.size - 1) {
+                val s = listOf(left) + cuts.map { it[1] }
+                val e = cuts.map { it[0] } + listOf(right + 1)
+                s.zip(e)
+            } else {
+                val total = words.sumOf { it.t.length + 1 }.toFloat()
+                var at = left.toFloat()
+                (if (rtl) words.reversed() else words).map { a ->
+                    val len = (right + 1 - left) * (a.t.length + 1) / total
+                    (at.toInt() to (at + len * a.t.length / (a.t.length + 1)).toInt().coerceAtLeast(at.toInt() + 1)).also { at += len }
+                }
+            }
+            val order = if (rtl) boxes.reversed() else boxes
+            val fixed = words.mapIndexed { k, a -> W(a.t, order[k].first, top, order[k].second, bottom + 1, a.conf) }.toMutableList()
+            lines.clear()
+            lines.add(fixed)
+        }
+
         private fun band(b: Bitmap, lines: MutableList<MutableList<W>>, l0: Int, t0: Int, r0: Int, b0: Int) {
             val near = lines.flatten().filter { w -> minOf(w.y1, b0) - maxOf(w.y0, t0) >= 0.5f * minOf(w.y1 - w.y0, b0 - t0) }
             val old = score(near)
@@ -160,9 +204,12 @@ object Ocr {
                 android.graphics.Canvas(crop).drawBitmap(
                     small, null, android.graphics.Rect(pad, pad, pad + cw, pad + ch), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
                 )
+                val raw = mode == TessBaseAPI.PageSegMode.PSM_RAW_LINE
                 val got = pass(crop, mode, 55f)
+                // السطر الخام أماكن كلماته مش دقيقة: بنظبطها على الفراغات الحقيقية، وبنفضّل قراءة الفقرة لو قريبة منه
+                if (raw && got.isNotEmpty()) spread(crop, got)
                 crop.recycle()
-                val sc = score(got.flatten())
+                val sc = score(got.flatten()) * if (raw) 0.9f else 1f
                 if (sc > bestScore) {
                     bestScore = sc
                     best = got.map { gl ->

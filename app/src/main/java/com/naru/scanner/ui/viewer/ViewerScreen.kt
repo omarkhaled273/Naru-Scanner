@@ -197,7 +197,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
     // ملف من الخزنة: أول ما الخزنة تتقفل الشاشة دي بتتقفل معاها
     val fromVault = remember(file) { Vault.isOpened(ctx, file) }
     SecureWindow(fromVault)
-    if (fromVault) LaunchedEffect(Vault.unlocked) { if (!Vault.unlocked) nav.popBackStack() }
+    if (fromVault) LaunchedEffect(Vault.unlocked) { if (!Vault.unlocked) withContext(Dispatchers.Main) { nav.popBackStack() } }
 
     // القراءة: آخر صفحة + العلامات (ملفات الخزنة والمحمية مابنسجّلش عنها حاجة)
     val track = !viewOnly
@@ -212,7 +212,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
 
     fun keep() {
         keeping = true
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val src = source ?: return@launch
             val r = withContext(Dispatchers.IO) { runCatching { Library.keep(ctx, src) } }
             keeping = false
@@ -227,7 +227,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
     }
 
     fun openWithPassword(pw: String) {
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             val r = withContext(Dispatchers.IO) { runCatching { PdfOps.decryptToTemp(ctx, file, pw) } }
             r.onSuccess { f ->
                 askPassword = false
@@ -257,7 +257,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
     }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) scope.launch(Dispatchers.Main) {
             val src = source
             val ok = src != null && withContext(Dispatchers.IO) { runCatching { ctx.copyFileToUri(src, uri) }.isSuccess }
             ctx.toast(if (ok) s.savedToDevice else s.cantSave)
@@ -265,7 +265,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
     }
 
     fun changeNote(n: NoteInfo, text: String?) {
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             // ملف من برّه: التعديل بيتحفظ كنسخة في ملفاتك
             val out = if (external) Library.newFile(ctx, stripPdf(file.name)) else file
             val r = withContext(Dispatchers.IO) { runCatching { PdfEditor.editNote(file, out, n.page, n.index, text) } }
@@ -419,7 +419,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                         if (r != null) LinearProgressIndicator(progress = { r.first.toFloat() / r.second }, modifier = Modifier.fillMaxWidth())
                     }
                     if (r == null) TextButton(onClick = {
-                        ocrJob = scope.launch {
+                        ocrJob = scope.launch(Dispatchers.Main) {
                             finder.reading = 0 to (pageCount ?: 1)
                             runCatching { finder.load(ctx, true) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) ctx.toast(s.problemWith(it.message ?: "")) }
                             finder.reading = null
@@ -487,9 +487,11 @@ fun ViewerScreen(nav: NavHostController, file: File) {
     if (toVault) {
         LaunchedEffect(Unit) {
             val ok = withContext(Dispatchers.IO) { runCatching { Vault.add(ctx, file) }.getOrDefault(false) }
-            toVault = false
-            ctx.toast(if (ok) s.vaultAdded(1) else s.vaultAddFail)
-            if (ok) { PublicFolder.syncAsync(ctx); nav.popBackStack() }
+            withContext(Dispatchers.Main) {
+                toVault = false
+                ctx.toast(if (ok) s.vaultAdded(1) else s.vaultAddFail)
+                if (ok) { PublicFolder.syncAsync(ctx); nav.popBackStack() }
+            }
         }
         ProgressDialog(s.working, null)
     }

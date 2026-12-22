@@ -104,7 +104,7 @@ fun TextScreen(nav: NavHostController, file: File) {
     val all = { pages.filter { it.text.isNotBlank() }.joinToString("\n\n") { it.text } }
     val hasText = pages.any { it.text.isNotBlank() }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) scope.launch(Dispatchers.Main) {
             val t = all()
             val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(uri, "w")!!.use { it.write(t.toByteArray()) } }.isSuccess }
             ctx.toast(if (ok) s.savedToDevice else s.cantSave)

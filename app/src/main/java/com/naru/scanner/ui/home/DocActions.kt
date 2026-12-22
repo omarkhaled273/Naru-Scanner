@@ -167,11 +167,13 @@ fun rememberDocActions(nav: NavHostController, onChanged: () -> Unit): DocAction
                 return@LaunchedEffect
             }
             val n = withContext(Dispatchers.IO) { list.count { runCatching { Vault.add(ctx, it) }.getOrDefault(false) } }
-            Thumbs.invalidate()
-            PublicFolder.syncAsync(ctx)
-            ctx.toast(if (n > 0) s.vaultAdded(n) else s.vaultAddFail)
-            actions.toVault = null
-            onChanged()
+            withContext(Dispatchers.Main) {
+                Thumbs.invalidate()
+                PublicFolder.syncAsync(ctx)
+                ctx.toast(if (n > 0) s.vaultAdded(n) else s.vaultAddFail)
+                actions.toVault = null
+                onChanged()
+            }
         }
         ProgressDialog(s.working, null)
     }

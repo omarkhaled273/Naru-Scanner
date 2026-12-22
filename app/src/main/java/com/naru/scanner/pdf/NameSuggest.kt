@@ -43,7 +43,10 @@ object NameSuggest {
             val (a, b, c) = m.destructured
             val y = if (a.length == 4) a else if (c.length == 4) c else return@let null
             val d = if (a.length == 4) c else a
-            if ((b.toIntOrNull() ?: 0) !in 1..12) null else "$y-${b.padStart(2, '0')}-${d.padStart(2, '0')}"
+            val mm = b.padStart(2, '0')
+            val dd = d.padStart(2, '0')
+            // بالنقط في العربي عشان التاريخ يتعرض بترتيبه الصح جنب كلام عربي
+            if ((b.toIntOrNull() ?: 0) !in 1..12) null else if (ar) "$dd.$mm.$y" else "$y-$mm-$dd"
         }
         // العنوان: أكبر سطر في أول الصفحة
         val top = lines.take(14)
