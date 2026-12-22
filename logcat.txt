@@ -1,0 +1,212 @@
+--------- beginning of main
+--------- beginning of system
+--------- beginning of kernel
+12-22 15:09:48.476  6101  6122 I TestRunner: run started: 27 tests
+12-22 15:09:48.477  6101  6122 I TestRunner: started: scanPipelineAllFiltersAndPdf(com.naru.scanner.EngineTest)
+12-22 15:09:49.115  6101  6122 I NaruTest: filter ORIGINAL 1899x2336 in 101ms
+12-22 15:09:52.989  6101  6122 I NaruTest: filter ENHANCED 1899x2336 in 3653ms
+12-22 15:09:53.405  6101  6122 I NaruTest: filter DOCUMENT 1899x2336 in 251ms
+12-22 15:09:53.726  6101  6122 I NaruTest: filter GRAY 1899x2336 in 171ms
+12-22 15:09:54.044  6101  6122 I NaruTest: filter BW 1899x2336 in 183ms
+12-22 15:09:54.453  6101  6122 I NaruTest: pdf image 1899x2336
+12-22 15:09:54.454  6101  6122 I TestRunner: finished: scanPipelineAllFiltersAndPdf(com.naru.scanner.EngineTest)
+12-22 15:09:54.457  6101  6122 I TestRunner: started: mergeOrganizeSplitRanges(com.naru.scanner.EngineTest)
+12-22 15:09:54.809  6101  6122 I TestRunner: finished: mergeOrganizeSplitRanges(com.naru.scanner.EngineTest)
+12-22 15:09:54.811  6101  6122 I TestRunner: started: publicFolderMirror(com.naru.scanner.EngineTest)
+12-22 15:09:54.905  6101  6122 I NaruTest: public folder mirror OK
+12-22 15:09:54.905  6101  6122 I TestRunner: finished: publicFolderMirror(com.naru.scanner.EngineTest)
+12-22 15:09:54.906  6101  6122 I TestRunner: started: detectorClutteredScene(com.naru.scanner.EngineTest)
+12-22 15:09:55.191  6101  6122 I NaruTest: cluttered (0.179,0.140), (0.861,0.110), (0.921,0.881), (0.119,0.840)
+12-22 15:09:55.258  6101  6122 I TestRunner: finished: detectorClutteredScene(com.naru.scanner.EngineTest)
+12-22 15:09:55.259  6101  6122 I TestRunner: started: draftsRoundTrip(com.naru.scanner.EngineTest)
+12-22 15:09:55.824  6101  6122 I TestRunner: finished: draftsRoundTrip(com.naru.scanner.EngineTest)
+12-22 15:09:55.825  6101  6122 I TestRunner: started: scanFolderChoice(com.naru.scanner.EngineTest)
+12-22 15:09:56.403  6101  6122 I NaruTest: scan folder guess @receipts
+12-22 15:09:56.572  6101  6122 I TestRunner: finished: scanFolderChoice(com.naru.scanner.EngineTest)
+12-22 15:09:56.573  6101  6122 I TestRunner: started: cardWithPortrait(com.naru.scanner.EngineTest)
+12-22 15:09:57.121  6101  6122 I NaruTest: portrait camera 0.038,0.292, 0.964,0.283, 0.974,0.728, 0.026,0.732
+12-22 15:09:57.519  6101  6122 I NaruTest: portrait tight 0.010,0.010, 0.990,0.010, 0.990,0.973, 0.010,0.950
+12-22 15:09:57.596  6101  6122 I TestRunner: finished: cardWithPortrait(com.naru.scanner.EngineTest)
+12-22 15:09:57.597  6101  6122 I TestRunner: started: fontsLoadAndImport(com.naru.scanner.EngineTest)
+12-22 15:09:57.630  6101  6122 I NaruTest: fonts OK: 11 bundled
+12-22 15:09:57.630  6101  6122 I TestRunner: finished: fontsLoadAndImport(com.naru.scanner.EngineTest)
+12-22 15:09:57.631  6101  6122 I TestRunner: started: removeShadowsCleansScans(com.naru.scanner.EngineTest)
+12-22 15:09:58.211  6101  6122 I NaruTest: shadow corner 136 -> 255
+12-22 15:09:58.303  6101  6122 I TestRunner: finished: removeShadowsCleansScans(com.naru.scanner.EngineTest)
+12-22 15:09:58.304  6101  6122 I TestRunner: started: compressProtectUnlockRender(com.naru.scanner.EngineTest)
+12-22 15:09:58.807  6101  6122 I NaruTest: compress 9648930 -> 970278
+12-22 15:09:59.416  6101  6122 I NaruTest: 600dpi render 4958x7017
+12-22 15:09:59.417  6101  6122 I TestRunner: finished: compressProtectUnlockRender(com.naru.scanner.EngineTest)
+12-22 15:09:59.418  6101  6122 I TestRunner: started: brandingFreeOnceProRemoves(com.naru.scanner.EngineTest)
+12-22 15:09:59.742  6101  6122 I NaruTest: brand extract saved=1
+12-22 15:09:59.764  6101  6122 I NaruTest: brand image ink=2729
+12-22 15:10:00.073  6101  6122 I TestRunner: finished: brandingFreeOnceProRemoves(com.naru.scanner.EngineTest)
+12-22 15:10:00.074  6101  6122 I TestRunner: started: perspectiveAspectIsReal(com.naru.scanner.EngineTest)
+12-22 15:10:00.077  6101  6122 I NaruTest: tilt 0.0 yaw 0.0 naive 0.707 known 0.707 guessed 0.707
+12-22 15:10:00.077  6101  6122 I NaruTest: tilt 25.0 yaw 0.0 naive 0.891 known 0.707 guessed 0.707
+12-22 15:10:00.077  6101  6122 I NaruTest: tilt 35.0 yaw 10.0 naive 0.968 known 0.707 guessed 0.707
+12-22 15:10:00.077  6101  6122 I NaruTest: tilt 15.0 yaw 25.0 naive 0.646 known 0.707 guessed 0.707
+12-22 15:10:00.077  6101  6122 I TestRunner: finished: perspectiveAspectIsReal(com.naru.scanner.EngineTest)
+12-22 15:10:00.078  6101  6122 I TestRunner: started: categorySuggestion(com.naru.scanner.EngineTest)
+12-22 15:10:00.288  6101  6122 I TestRunner: finished: categorySuggestion(com.naru.scanner.EngineTest)
+12-22 15:10:00.289  6101  6122 I TestRunner: started: detectorFindsPageCorners(com.naru.scanner.EngineTest)
+12-22 15:10:00.510  6101  6122 I NaruTest: detected (0.119,0.150), (0.862,0.109), (0.921,0.881), (0.078,0.841)
+12-22 15:10:00.727  6101  6122 I NaruTest: detected2 (0.199,0.080), (0.952,0.220), (0.800,0.951), (0.049,0.801)
+12-22 15:10:00.727  6101  6122 I TestRunner: finished: detectorFindsPageCorners(com.naru.scanner.EngineTest)
+12-22 15:10:00.728  6101  6122 I TestRunner: started: redactReallyRemovesText(com.naru.scanner.EngineTest)
+12-22 15:10:00.965  6101  6122 I NaruTest: redacted p1: Public line stays here|سطر عادي باقي
+12-22 15:10:01.596  6101  6122 I TestRunner: finished: redactReallyRemovesText(com.naru.scanner.EngineTest)
+12-22 15:10:01.597  6101  6122 I TestRunner: started: textReadingAndSearch(com.naru.scanner.EngineTest)
+12-22 15:10:01.620  6101  6122 I NaruTest: text: عقد إيجار شقة سكنية|Invoice number INV-0092 total 1500|الطرف الأول أحمد محمد
+12-22 15:10:01.620  6101  6122 I NaruTest: hit rect 462.172, 67.24, 36.54001, 19.44
+12-22 15:10:01.621  6101  6122 I NaruTest: suggest [عقد INV-0092, عقد إيجار شقة سكنية] folder=عقود
+12-22 15:10:01.621  6101  6122 I TestRunner: finished: textReadingAndSearch(com.naru.scanner.EngineTest)
+12-22 15:10:01.622  6101  6122 I TestRunner: started: externalOpenDoesNotCopyToLibrary(com.naru.scanner.EngineTest)
+12-22 15:10:01.710  6101  6122 I TestRunner: finished: externalOpenDoesNotCopyToLibrary(com.naru.scanner.EngineTest)
+12-22 15:10:01.711  6101  6122 I TestRunner: started: imagesToPdfKeepsExactJpegAndExtractsIt(com.naru.scanner.EngineTest)
+12-22 15:10:01.823  6101  6122 I NaruTest: extract saved=3 exact=3 failed=0
+12-22 15:10:01.914  6101  6122 I TestRunner: finished: imagesToPdfKeepsExactJpegAndExtractsIt(com.naru.scanner.EngineTest)
+12-22 15:10:01.916  6101  6122 I TestRunner: started: ocrArabicEnglishAndSearchablePdf(com.naru.scanner.EngineTest)
+12-22 15:10:02.716  6101  6122 I NaruTest: searchable pages=1 words=11 in 741ms
+12-22 15:10:02.726  6101  6122 I NaruTest: ocr: Purchase Contract Agreement|Total amount 1500 dollars|Naru Scanner reads text
+12-22 15:10:02.726  6101  6122 I NaruTest: ocr hit 140.40944, 71.706635, 67.68454, 14.040001
+12-22 15:10:03.173  6101  6122 I NaruTest: ocr ar: عقد إيجار شقة سكنية|الطرف الأول أحمد محمد
+12-22 15:10:03.181  6101  6122 I NaruTest: std stripper ar: عقد إيجار شقة سكنية|الطرف الأول أحمد محمد
+12-22 15:10:03.181  6101  6122 I TestRunner: finished: ocrArabicEnglishAndSearchablePdf(com.naru.scanner.EngineTest)
+12-22 15:10:03.182  6101  6122 I TestRunner: started: cardOnPatternedCloth(com.naru.scanner.EngineTest)
+12-22 15:10:03.784  6101  6122 I NaruTest: cloth 1099x693 bad=0 quad=0.128,0.321, 0.858,0.301, 0.884,0.653, 0.109,0.670
+12-22 15:10:03.785  6101  6122 I TestRunner: finished: cardOnPatternedCloth(com.naru.scanner.EngineTest)
+12-22 15:10:03.786  6101  6122 I TestRunner: started: idCardAndPhotoSheets(com.naru.scanner.EngineTest)
+12-22 15:10:04.314  6101  6122 I NaruTest: card 0 detected=true rot=0
+12-22 15:10:04.847  6101  6122 I NaruTest: card 1 detected=true rot=0
+12-22 15:10:04.903  6101  6122 I NaruTest: card warp 1430x902
+12-22 15:10:05.373  6101  6122 I NaruTest: strength ENHANCED: 8.0 28.2 29.8
+12-22 15:10:05.557  6101  6122 I NaruTest: strength DOCUMENT: 9.8 34.8 38.9
+12-22 15:10:05.657  6101  6122 I NaruTest: strength GRAY: 7.4 33.3 37.2
+12-22 15:10:05.754  6101  6122 I NaruTest: strength BW: 40.5 40.6 40.7
+12-22 15:10:05.858  6101  6122 I NaruTest: bw lines [9, 12, 14]
+12-22 15:10:08.078  6101  6122 I TestRunner: finished: idCardAndPhotoSheets(com.naru.scanner.EngineTest)
+12-22 15:10:08.079  6101  6122 I TestRunner: started: editorExportVectorsNotesAndPages(com.naru.scanner.EngineTest)
+12-22 15:10:08.178  6101  6122 I NaruTest: notes: 0:سطر مهم@(448,97), 0:تعليق للاختبار@(520,120)
+12-22 15:10:08.350  6101  6122 I NaruTest: whiteout (255,255,255)
+12-22 15:10:08.350  6101  6122 I NaruTest: rect (220,20,20)
+12-22 15:10:08.350  6101  6122 I NaruTest: highlight (255,244,148)
+12-22 15:10:08.350  6101  6122 I NaruTest: image (200,0,200)
+12-22 15:10:08.372  6101  6122 I NaruTest: text blue pixels 2066
+12-22 15:10:08.372  6101  6122 I NaruTest: note pixel (90,90,90)
+12-22 15:10:08.676  6101  6122 I NaruTest: editor export OK
+12-22 15:10:08.676  6101  6122 I TestRunner: finished: editorExportVectorsNotesAndPages(com.naru.scanner.EngineTest)
+12-22 15:10:08.677  6101  6122 I TestRunner: started: vaultTrashAndMeta(com.naru.scanner.EngineTest)
+12-22 15:10:09.890  6101  6122 I NaruTest: vault + trash OK
+12-22 15:10:09.890  6101  6122 I TestRunner: finished: vaultTrashAndMeta(com.naru.scanner.EngineTest)
+12-22 15:10:09.891  6101  6122 I TestRunner: started: formFillArabicAndLatin(com.naru.scanner.EngineTest)
+12-22 15:10:09.902  6101  6122 I NaruTest: fields Full name@200.0, 118.0, 250.0, 24.0, City@200.0, 168.0, 250.0, 24.0
+12-22 15:10:10.024  6101  6122 I NaruTest: arabic field ink 1312
+12-22 15:10:10.024  6101  6122 I TestRunner: finished: formFillArabicAndLatin(com.naru.scanner.EngineTest)
+12-22 15:10:10.026  6101  6122 I TestRunner: started: overlaysWatermarkNumbersOnRotatedPages(com.naru.scanner.EngineTest)
+12-22 15:10:11.220  6101  6122 I TestRunner: finished: overlaysWatermarkNumbersOnRotatedPages(com.naru.scanner.EngineTest)
+12-22 15:10:11.222  6101  6122 I TestRunner: started: tour(com.naru.scanner.UiTour)
+12-22 15:10:15.662  6101  6122 I NaruTest: shot u01_home
+12-22 15:10:18.527  6101  6122 I NaruTest: shot u02_docs
+12-22 15:10:20.089  6101  6122 I NaruTest: shot u03_docs_grid
+12-22 15:10:22.791  6101  6122 I NaruTest: shot u04_tools
+12-22 15:10:25.418  6101  6122 I NaruTest: shot u05_settings
+12-22 15:10:28.534  6101  6122 I NaruTest: shot u06_theme_ocean
+12-22 15:10:31.577  6101  6122 I NaruTest: shot u07_theme_light
+12-22 15:10:37.115  6101  6122 I NaruTest: shot p01_paywall
+12-22 15:10:42.251  6101  6122 I NaruTest: shot s01_multi_select
+12-22 15:10:43.738  6101  6122 I NaruTest: shot s02_select_all
+12-22 15:10:47.542  6101  6122 I NaruTest: shot s03_grid_select
+12-22 15:10:49.094  6101  6122 I NaruTest: shot s04_delete_confirm
+12-22 15:10:56.250  6101  6122 I NaruTest: shot v01_viewer
+12-22 15:10:59.241  6101  6122 I NaruTest: shot v02_viewer_zoom_pan
+12-22 15:11:02.133  6101  6122 I NaruTest: shot v03_viewer_zoom_top
+12-22 15:11:05.980  6101  6122 I NaruTest: shot e01_editor
+12-22 15:11:09.643  6101  6122 I NaruTest: shot e02_shape
+12-22 15:11:13.112  6101  6122 I NaruTest: shot e03_pen
+12-22 15:11:16.626  6101  6122 I NaruTest: shot e04_mark
+12-22 15:11:22.833  6101  6122 I NaruTest: shot e05_note
+12-22 15:11:29.077  6101  6122 I NaruTest: shot e06_text
+12-22 15:11:31.514  6101  6122 I NaruTest: shot e07_font_picker
+12-22 15:11:34.789  6101  6122 I NaruTest: shot e08_text_ruqaa
+12-22 15:11:37.308  6101  6122 I NaruTest: shot e09_signature_sheet
+12-22 15:11:39.822  6101  6122 I NaruTest: shot e10_signature_placed
+12-22 15:11:42.359  6101  6122 I NaruTest: shot e11_pages
+12-22 15:11:44.869  6101  6122 I NaruTest: shot e12_rotated
+12-22 15:11:48.236  6101  6122 I NaruTest: shot d01_save_menu
+12-22 15:11:57.027  6101  6122 I NaruTest: shot d02_drafts
+12-22 15:12:02.219  6101  6122 I NaruTest: shot d03_draft_open
+12-22 15:12:10.858  6101  6122 I NaruTest: shot e13_saved_viewer
+12-22 15:12:14.008  6101  6122 I NaruTest: shot u11_camera
+12-22 15:12:15.560  6101  6122 I NaruTest: shot u12_review_grid
+12-22 15:12:17.020  6101  6122 I NaruTest: shot u12a_review_reordered
+12-22 15:12:17.020  6101  6122 I NaruTest: order after drag: seed1.jpg, seed0.jpg
+12-22 15:12:21.140  6101  6122 I NaruTest: shot u12b_review_page
+12-22 15:12:23.930  6101  6122 I NaruTest: shot u12c_review_zoom
+12-22 15:12:27.663  6101  6122 I NaruTest: shot u13_review_document
+12-22 15:12:29.118  6101  6122 I NaruTest: shot u13b_review_weak
+12-22 15:12:31.512  6101  6122 I NaruTest: shot u14_crop
+12-22 15:12:36.099  6101  6122 I NaruTest: shot d04_scan_save_menu
+12-22 15:12:41.253  6101  6122 I NaruTest: shot d05_scan_draft
+12-22 15:12:46.423  6101  6122 I NaruTest: shot d06_scan_draft_open
+12-22 15:12:49.975  6101  6122 I NaruTest: shot d08_category
+12-22 15:13:01.681  6101  6122 I NaruTest: shot u15_scan_saved
+12-22 15:13:04.140  6101  6122 I NaruTest: shot d07_drafts_empty
+12-22 15:13:10.827  6101  6122 I NaruTest: shot u16_extract_options
+12-22 15:13:17.507  6101  6122 I NaruTest: shot u17_extract_done
+12-22 15:13:25.691  6101  6122 I NaruTest: shot u18_merge
+12-22 15:13:30.640  6101  6122 I NaruTest: shot u20_home_en
+12-22 15:13:33.026  6101  6122 I NaruTest: shot u21_tools_en
+12-22 15:13:35.419  6101  6122 I NaruTest: shot u22_settings_en
+12-22 15:13:38.600  6101  6122 I NaruTest: shot u23_home_light_sakura
+12-22 15:13:41.680  6101  6122 I NaruTest: shot u24_docs_light_jade
+12-22 15:13:41.980  6101  6122 I TestRunner: finished: tour(com.naru.scanner.UiTour)
+12-22 15:13:41.983  6101  6122 I TestRunner: started: newFeatures(com.naru.scanner.UiTour)
+12-22 15:13:45.499  6101  6122 I NaruTest: shot x01_home
+12-22 15:13:48.070  6101  6122 I NaruTest: shot x02_home_cards
+12-22 15:13:51.907  6101  6122 I NaruTest: shot x03_files_cards
+12-22 15:13:53.369  6101  6122 I NaruTest: shot x04_folder
+12-22 15:13:56.332  6101  6122 I NaruTest: shot x05_viewer
+12-22 15:13:58.724  6101  6122 I NaruTest: shot x06_tools_sheet
+12-22 15:14:00.173  6101  6122 I NaruTest: shot x07_tools_sheet_2
+12-22 15:14:03.540  6101  6122 I NaruTest: shot x08_export
+12-22 15:14:10.137  6101  6122 I NaruTest: shot x09_pages
+12-22 15:14:15.515  6101  6122 I NaruTest: shot x10_search
+12-22 15:14:19.869  6101  6122 I NaruTest: shot x11_search_next
+12-22 15:14:23.267  6101  6122 I NaruTest: shot x12_night
+12-22 15:14:30.364  6101  6122 I NaruTest: shot x13_text
+12-22 15:14:37.482  6101  6122 I NaruTest: shot x14_suggest
+12-22 15:14:41.541  6101  6122 I NaruTest: shot x15_renamed
+12-22 15:14:41.541  6101  6122 I NaruTest: files after suggest: [فاتورة كهرباء.pdf, كشف حساب.pdf, عقد إيجار.pdf, عقد 2026-17 15.03.2026.pdf, Application form.pdf, ملزمة فيزياء.pdf]
+12-22 15:14:48.459  6101  6122 I NaruTest: shot x16_redact
+12-22 15:14:50.841  6101  6122 I NaruTest: shot x17_redact_save
+12-22 15:14:58.518  6101  6122 I NaruTest: shot x18_redacted
+12-22 15:15:11.066  6101  6122 I NaruTest: shot x19_form
+12-22 15:15:16.128  6101  6122 I NaruTest: shot x20_form_saved
+12-22 15:15:21.218  6101  6122 I NaruTest: shot x21_selection
+12-22 15:15:27.392  6101  6122 I NaruTest: shot x22_tools
+12-22 15:15:30.996  6101  6122 I NaruTest: shot x23_trash
+12-22 15:15:36.494  6101  6122 I NaruTest: shot x24_vault_pin
+12-22 15:15:49.777  6101  6122 I NaruTest: shot x25_vault_empty
+12-22 15:15:57.275  6101  6122 I NaruTest: shot x26_vault_files
+12-22 15:16:01.405  6101  6122 I NaruTest: shot x27_vault_open
+12-22 15:16:07.009  6101  6122 I NaruTest: shot x28_id_camera
+12-22 15:16:11.325  6101  6122 I NaruTest: shot x29_id_sheet
+12-22 15:16:14.596  6101  6122 I NaruTest: shot x30_id_enhanced
+12-22 15:16:16.060  6101  6122 I NaruTest: shot x30b_id_strong
+12-22 15:16:18.511  6101  6122 I NaruTest: shot x30b2_id_save_all
+12-22 15:16:25.045  6101  6122 I NaruTest: shot x30c_id_preview
+12-22 15:16:28.431  6101  6122 I NaruTest: shot x30d_id_deleted
+12-22 15:16:30.901  6101  6122 I NaruTest: shot x30e_id_add
+12-22 15:16:34.238  6101  6122 I NaruTest: shot x30f_id_save
+12-22 15:16:41.865  6101  6122 I NaruTest: shot x30g_id_image_saved
+12-22 15:16:52.596  6101  6122 I NaruTest: shot x31_id_saved
+12-22 15:16:59.586  6101  6122 I NaruTest: shot x31b_shadow_tool
+12-22 15:17:06.733  6101  6122 I NaruTest: shot x32_photos_a4
+12-22 15:17:11.168  6101  6122 I NaruTest: shot x33_find
+12-22 15:17:15.542  6101  6122 I NaruTest: shot x34_tools_en_light
+12-22 15:17:18.011  6101  6122 I NaruTest: shot x35_files_en_light
+12-22 15:17:23.074  6101  6122 I NaruTest: shot x36_tools_sheet_en
+12-22 15:17:23.302  6101  6122 I NaruTest: contract was scan 0042.pdf
+12-22 15:17:23.395  6101  6122 I TestRunner: finished: newFeatures(com.naru.scanner.UiTour)
+12-22 15:17:23.402  6101  6122 I TestRunner: run finished: 27 tests, 0 failed, 0 ignored
