@@ -16,6 +16,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -350,5 +351,227 @@ class UiTour {
         Prefs.lang = Lang.SYSTEM
         Prefs.darkMode = DarkMode.SYSTEM
         Prefs.palette = Palette.NARU
+    }
+
+    private fun desc(d: String) {
+        compose.onAllNodesWithContentDescription(d)[0].performClick()
+        pause(800)
+    }
+
+    private fun tag(t: String) {
+        compose.onNodeWithTag(t).performClick()
+        pause(800)
+    }
+
+    /** ينزل جوه لوحة لحد ما الكلمة تبان ويدوس عليها. */
+    private fun sheetTap(text: String) {
+        val n = compose.onAllNodesWithText(text)[0]
+        runCatching { n.performScrollTo() }
+        pause(300)
+        n.performClick()
+        pause()
+    }
+
+    @Test
+    fun newFeatures() {
+        Pro.testMode = true
+        com.naru.scanner.data.Vault.secureScreen = false
+        ctx.getSharedPreferences("naru_vault", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        File(ctx.noBackupFilesDir, "vault").deleteRecursively()
+        com.naru.scanner.data.Trash.empty(ctx)
+        seed()
+        val contract = TestUtil.textPdf(
+            Library.newFile(ctx, "scan 0042"), 8,
+            "عقد إيجار شقة سكنية", "تاريخ العقد: 15/03/2026", "Contract No: 2026-17 total 1500 SAR", "الطرف الأول أحمد محمد", "الطرف الثاني شركة النور", "مدة العقد سنة واحدة",
+        )
+        TestUtil.formPdf(Library.newFile(ctx, "Application form")).setLastModified(System.currentTimeMillis() - 7_200_000L)
+        com.naru.scanner.data.FileMeta.setFolder(listOf("فاتورة كهرباء.pdf"), "فواتير")
+        com.naru.scanner.data.FileMeta.setProgress("ملزمة فيزياء.pdf", 2, 5)
+        inst.uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.CAMERA)
+        Prefs.lang = Lang.AR
+        Prefs.palette = Palette.NARU
+        Prefs.darkMode = DarkMode.DARK
+        Prefs.grid = false
+        Prefs.homeList = false
+        Prefs.night = false
+        // البطاقة: وش وضهر متصورين
+        runBlocking {
+            ScanSession.begin(ctx, com.naru.scanner.pdf.IdKind.CARD)
+            ScanSession.clear(ctx)
+            listOf(true, false).forEachIndexed { i, front ->
+                val f = File(ScanSession.dir(ctx), "id$i.jpg")
+                TestUtil.saveJpeg(TestUtil.scenePhoto(TestUtil.card(front), 2250, 3000, floatArrayOf(0.12f, 0.36f, 0.87f, 0.34f, 0.90f, 0.68f, 0.10f, 0.67f)), f, 92)
+                ScanSession.addFile(ctx, f, null)
+            }
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+          try {
+            shot("x01_home")
+            desc("كروت")
+            compose.onAllNodes(hasScrollAction())[0].performTouchInput { swipe(Offset(width * 0.5f, height * 0.75f), Offset(width * 0.5f, height * 0.35f), 400) }
+            shot("x02_home_cards")
+            Prefs.homeList = false
+            pause()
+            tap("المستندات")
+            shot("x03_files_cards")
+            compose.onAllNodesWithText("فواتير")[0].performClick()
+            shot("x04_folder")
+            assertEquals(1, compose.onAllNodesWithTag("doc:فاتورة كهرباء.pdf").fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodesWithTag("doc:عقد إيجار.pdf").fetchSemanticsNodes().size)
+            compose.onAllNodesWithText("الكل")[0].performClick()
+            pause()
+
+            // العارض
+            compose.onNodeWithTag("doc:scan 0042.pdf").performClick()
+            shot("x05_viewer")
+            tap("المزيد")
+            shot("x06_tools_sheet")
+            compose.onNodeWithTag("toolsSheet").performTouchInput { swipe(Offset(width * 0.5f, height * 0.8f), Offset(width * 0.5f, height * 0.2f), 400) }
+            shot("x07_tools_sheet_2")
+            back()
+            tap("تصدير")
+            shot("x08_export")
+            back()
+            desc("الصفحة اللي بعدها"); desc("الصفحة اللي بعدها")
+            assertEquals(1, count("3 / 8"))
+            desc("علامة مرجعية")
+            tag("pagePill")
+            shot("x09_pages")
+            tag("page0")
+            assertEquals(1, count("1 / 8"))
+            desc("بحث في الملف")
+            compose.onNodeWithTag("searchField").performTextInput("ايجار")
+            pause(1500)
+            shot("x10_search")
+            assertEquals(1, count("1 / 1"))
+            compose.onNodeWithTag("searchField").performTextReplacement("صفحة رقم")
+            pause(1500)
+            assertEquals(1, count("1 / 7"))
+            desc("النتيجة اللي بعدها")
+            assertEquals(1, count("2 / 7"))
+            shot("x11_search_next")
+            desc("رجوع")
+            desc("وضع ليلي")
+            shot("x12_night")
+            desc("وضع ليلي")
+
+            // النص والاسم
+            tap("المزيد")
+            sheetTap("استخراج النص")
+            pause(1500)
+            shot("x13_text")
+            back()
+            tap("المزيد")
+            sheetTap("اقتراح اسم وفولدر")
+            pause(1500)
+            shot("x14_suggest")
+            tap("حفظ")
+            pause(1500)
+            shot("x15_renamed")
+            val renamed = Library.list(ctx).map { it.name }
+            log("files after suggest: $renamed")
+            assertEquals(false, "scan 0042.pdf" in renamed)
+
+            // الإخفاء النهائي
+            tap("المزيد")
+            sheetTap("إخفاء نهائي")
+            pause(1200)
+            canvas { swipe(Offset(width * 0.18f, height * 0.20f), Offset(width * 0.86f, height * 0.245f), 450) }
+            shot("x16_redact")
+            tap("حفظ")
+            shot("x17_redact_save")
+            tap("نسخة جديدة")
+            pause(5000)
+            shot("x18_redacted")
+            back(); back()
+
+            // النموذج
+            tap("المستندات")
+            compose.onNodeWithTag("doc:Application form.pdf").performClick()
+            pause()
+            tap("المزيد")
+            sheetTap("ملء نموذج")
+            pause(1500)
+            compose.onAllNodes(hasSetTextAction())[0].performTextInput("عمر خالد")
+            compose.onAllNodes(hasSetTextAction())[1].performTextInput("Riyadh")
+            pause()
+            shot("x19_form")
+            tap("احفظ النموذج")
+            pause(2500)
+            shot("x20_form_saved")
+            back(); back()
+
+            // السلة
+            tap("المستندات")
+            longPress("doc:عقد إيجار.pdf")
+            shot("x21_selection")
+            tag("deleteSelected")
+            tap("حذف")
+            pause(1500)
+            tap("الأدوات")
+            shot("x22_tools")
+            tool("سلة المحذوفات")
+            shot("x23_trash")
+            desc("استرجاع")
+            assertEquals(true, Library.list(ctx).any { it.name == "عقد إيجار.pdf" })
+            back()
+
+            // الخزنة
+            tool("الخزنة")
+            shot("x24_vault_pin")
+            repeat(2) { "2580".forEach { c -> tag("pin$c") }; tag("pin>") }
+            pause(1500)
+            shot("x25_vault_empty")
+            tap("إضافة ملف")
+            tap("فاتورة كهرباء")
+            tap("التالي (1)")
+            pause(3000)
+            shot("x26_vault_files")
+            assertEquals(false, Library.list(ctx).any { it.name == "فاتورة كهرباء.pdf" })
+            tag("vault:فاتورة كهرباء.pdf")
+            pause(1500)
+            shot("x27_vault_open")
+            back(); back()
+
+            // البطاقة
+            tool("بطاقة ID")
+            shot("x28_id_camera")
+            compose.onAllNodesWithText("2")[0].performClick()
+            pause(2500)
+            shot("x29_id_sheet")
+            tap("أكبر")
+            shot("x30_id_bigger")
+            compose.onNodeWithText("حفظ PDF").performClick()
+            pause(6000)
+            shot("x31_id_saved")
+            back()
+            pause()
+            tap("الأدوات")
+            tool("صور على A4")
+            shot("x32_photos_a4")
+            back()
+            tool("ملفات الموبايل")
+            shot("x33_find")
+            back()
+            Prefs.darkMode = DarkMode.LIGHT
+            Prefs.lang = Lang.EN
+            pause()
+            shot("x34_tools_en_light")
+            tap("Files")
+            shot("x35_files_en_light")
+            compose.onNodeWithTag("doc:Application form.pdf").performClick()
+            pause()
+            tap("More")
+            shot("x36_tools_sheet_en")
+          } catch (t: Throwable) {
+            TestUtil.screen(ctx, "zz_failure_new")
+            throw t
+          }
+        }
+        log("contract was ${contract.name}")
+        Prefs.lang = Lang.SYSTEM
+        Prefs.darkMode = DarkMode.SYSTEM
+        ScanSession.begin(ctx, null)
+        com.naru.scanner.data.Vault.lock(ctx)
     }
 }

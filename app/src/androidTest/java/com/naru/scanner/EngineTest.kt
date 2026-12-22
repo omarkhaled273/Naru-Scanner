@@ -594,6 +594,254 @@ class EngineTest {
         }
     }
 
+    // ───────────── الأدوات الجديدة ─────────────
+
+    private fun textPdf(name: String, vararg lines: String): File = TestUtil.textPdf(File(dir, name), 1, *lines)
+
+    private fun texts(f: File): List<com.naru.scanner.pdf.TextPage> = PdfOps.open(f).use { d -> (0 until d.numberOfPages).map { com.naru.scanner.pdf.PdfText.page(d, it) } }
+
+    /** كل بايتات الملف (بعد فك الضغط) ككلام: للتأكد إن المعلومة مش مستخبية في أي حتة. */
+    private fun rawHas(f: File, needle: String): Boolean = PdfOps.open(f).use { d ->
+        d.document.objects.any { o ->
+            val st = o.`object` as? com.tom_roush.pdfbox.cos.COSStream ?: return@any false
+            runCatching { st.createInputStream().use { String(it.readBytes(), Charsets.ISO_8859_1) } }.getOrDefault("").contains(needle)
+        }
+    }
+
+    @Test
+    fun textReadingAndSearch() {
+        val f = textPdf("text.pdf", "عقد إيجار شقة سكنية", "Invoice number INV-0092 total 1500", "الطرف الأول أحمد محمد")
+        val p = texts(f)
+        log("text: " + p[0].text.replace('\n', '|'))
+        assertTrue(p[0].text.contains("عقد إيجار شقة سكنية"))
+        assertTrue(p[0].text.contains("INV-0092"))
+        val hits = com.naru.scanner.pdf.PdfText.find(p, "ايجار")
+        assertEquals(1, hits.size)
+        assertEquals(1, hits[0].rects.size)
+        val r = hits[0].rects[0]
+        log("hit rect " + r.joinToString())
+        assertTrue(r[0] > 60f && r[1] in 55f..90f && r[2] > 15f)
+        assertEquals(1, com.naru.scanner.pdf.PdfText.find(p, "inv-0092").size)
+        assertEquals(0, com.naru.scanner.pdf.PdfText.find(p, "مش موجود").size)
+        val sug = com.naru.scanner.pdf.NameSuggest.suggest(p[0], true)
+        log("suggest " + sug.names + " folder=" + sug.folder)
+        assertEquals("عقود", sug.folder)
+        assertTrue(sug.names.first().startsWith("عقد"))
+    }
+
+    @Test
+    fun redactReallyRemovesText() = runBlocking {
+        val f = textPdf("secret.pdf", "Public line stays here", "SECRET 4417 9000", "سطر عادي باقي")
+        assertTrue(texts(f)[0].text.contains("SECRET"))
+        val sz = PdfSession.open(f).let { val x = it.allSizes(); it.closeNow(); x }[0]
+        val W = sz[0].toFloat(); val H = sz[1].toFloat()
+        val line = com.naru.scanner.pdf.PdfText.find(texts(f), "SECRET 4417 9000")[0].rects[0]
+        val box = EItem(5, 1, ItemType.WHITEOUT, line[0] - 4, line[1] - 3, line[2] + 8, line[3] + 6, fill = Color.BLACK, secure = true)
+        // نص اتضاف في نفس الجلسة تحت المربع: لازم يتشال هو كمان
+        val under = EItem(4, 1, ItemType.TEXT, line[0], line[1], 120f, 22f, text = "hidden", size = 12f)
+        val out = File(dir, "redacted.pdf")
+        com.naru.scanner.pdf.PdfEditor.apply(f, out, EDoc(listOf(EPage(1, 0, 0, W, H), EPage(2, 0, 90, W, H)), listOf(under, box)))
+        val t = texts(out)
+        log("redacted p1: " + t[0].text.replace('\n', '|'))
+        assertFalse(t[0].text.contains("SECRET"))
+        assertFalse(t[0].text.contains("4417"))
+        assertTrue(t[0].text.contains("Public line stays here"))
+        assertTrue(t[0].text.contains("سطر عادي"))
+        // الصفحة التانية (نسخة من غير إخفاء) لسه زي ما هي: الإخفاء على الصفحة المطلوبة بس
+        assertTrue(t[1].text.contains("SECRET"))
+        // ملف صفحة واحدة: مفيش أي أثر في الملف كله
+        val one = File(dir, "redacted1.pdf")
+        com.naru.scanner.pdf.PdfEditor.apply(f, one, EDoc(listOf(EPage(1, 0, 90, W, H)), listOf(under, box)))
+        val stripper = PdfOps.open(one).use { PDFTextStripper().getText(it) }
+        assertFalse(stripper.contains("SECRET") || stripper.contains("4417"))
+        assertFalse(rawHas(one, "SECRET"))
+        shotPage(out, 0, "n01_redact")
+        shotPage(one, 0, "n02_redact_rotated")
+        val ses = PdfSession.open(out)
+        val b = ses.render(0, 1190)!!
+        val c = px(b, line[0] + line[2] / 2, line[1] + line[3] / 2, W)
+        ses.closeNow()
+        assertTrue("box not black", Color.red(c) < 40 && Color.green(c) < 40)
+    }
+
+    private fun rasterPdf(name: String, vararg lines: String): File {
+        val src = textPdf("src_$name", *lines)
+        val b = runBlocking { val s = PdfSession.open(src); val x = s.renderDpi(0, 200)!!; s.closeNow(); x }
+        val img = TestUtil.saveJpeg(b, File(dir, "$name.jpg"), 90)
+        val f = File(dir, name)
+        PdfOps.imagesToPdf(ctx, listOf(Uri.fromFile(img)), f, PageFit.IMAGE, noop)
+        return f
+    }
+
+    @Test
+    fun ocrArabicEnglishAndSearchablePdf() = runBlocking {
+        val f = rasterPdf("scan.pdf", "Purchase Contract Agreement", "Total amount 1500 dollars", "Naru Scanner reads text")
+        assertEquals(0, texts(f)[0].letters)
+        val out = File(dir, "searchable.pdf")
+        val t0 = System.currentTimeMillis()
+        val (n, w) = com.naru.scanner.pdf.PdfTools.searchable(ctx, f, f, null, out, com.naru.scanner.ocr.OcrLang.BOTH, noop)
+        log("searchable pages=$n words=$w in ${System.currentTimeMillis() - t0}ms")
+        assertEquals(1, n)
+        val t = texts(out)[0]
+        log("ocr: " + t.text.replace('\n', '|'))
+        assertTrue(t.text.contains("Contract"))
+        assertTrue(t.text.contains("1500"))
+        val hit = com.naru.scanner.pdf.PdfText.find(listOf(t), "Contract")
+        log("ocr hit " + hit[0].rects[0].joinToString())
+        assertTrue(hit[0].rects[0][1] in 40f..110f)
+        // الشكل مايتغيرش: نفس البكسلات قبل وبعد
+        val a = PdfSession.open(f).let { val x = it.render(0, 600)!!; it.closeNow(); x }
+        val b = PdfSession.open(out).let { val x = it.render(0, 600)!!; it.closeNow(); x }
+        assertTrue("look changed", a.sameAs(b))
+
+        // عربي: صورة مكتوبة بخط الموبايل (الحروف متشكّلة صح)
+        val bmp = Bitmap.createBitmap(1654, 700, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val txt = TextBitmap.render("عقد إيجار شقة سكنية\nالطرف الأول أحمد محمد", Color.BLACK, 64f)
+        android.graphics.Canvas(bmp).drawBitmap(txt, 300f, 200f, null)
+        val img = TestUtil.saveJpeg(bmp, File(dir, "ar.jpg"), 92)
+        val arPdf = File(dir, "ar.pdf")
+        PdfOps.imagesToPdf(ctx, listOf(Uri.fromFile(img)), arPdf, PageFit.IMAGE, noop)
+        val arOut = File(dir, "ar_search.pdf")
+        com.naru.scanner.pdf.PdfTools.searchable(ctx, arPdf, arPdf, null, arOut, com.naru.scanner.ocr.OcrLang.BOTH, noop)
+        val at = texts(arOut)[0]
+        log("ocr ar: " + at.text.replace('\n', '|'))
+        assertTrue(com.naru.scanner.pdf.PdfText.find(listOf(at), "ايجار").isNotEmpty())
+        assertTrue(com.naru.scanner.pdf.PdfText.find(listOf(at), "محمد").isNotEmpty())
+        // والمكتبات التانية بتقرا الكلمة بالترتيب الصح
+        val std = PdfOps.open(arOut).use { PDFTextStripper().getText(it) }
+        log("std stripper ar: " + std.trim().replace('\n', '|'))
+        assertTrue(com.naru.scanner.pdf.PdfText.fold(std).contains("سكنيه"))
+    }
+
+    @Test
+    fun idCardAndPhotoSheets() = runBlocking {
+        com.naru.scanner.scan.ScanSession.begin(ctx, com.naru.scanner.pdf.IdKind.CARD)
+        com.naru.scanner.scan.ScanSession.clear(ctx)
+        // البطاقة في صورة مايلة على مكتب
+        for ((i, front) in listOf(true, false).withIndex()) {
+            val photo = TestUtil.scenePhoto(TestUtil.card(front), 2250, 3000, floatArrayOf(0.12f, 0.36f, 0.87f, 0.34f, 0.90f, 0.68f, 0.10f, 0.67f))
+            val f = File(com.naru.scanner.scan.ScanSession.dir(ctx), "id$i.jpg")
+            TestUtil.saveJpeg(photo, f, 92)
+            val p = com.naru.scanner.scan.ScanSession.addFile(ctx, f, null)
+            log("card $i detected=${p.detected} rot=${p.rotation}")
+            assertTrue("card $i not detected", p.detected)
+        }
+        val b = com.naru.scanner.scan.ScanProcessor.render(ctx, com.naru.scanner.scan.ScanSession.pages[0], 2400)!!
+        log("card warp ${b.width}x${b.height}")
+        assertEquals(1.586f, b.width.toFloat() / b.height, 0.02f)
+        val pdf = com.naru.scanner.scan.ScanSession.saveIdPdf(ctx, "id-test") { }
+        assertEquals(1, pages(pdf))
+        shotPage(pdf, 0, "n03_idcard")
+        // المقاس الحقيقي: 85.6 مم = 242.6 نقطة
+        val slots = com.naru.scanner.pdf.PdfTools.cardSlots(com.naru.scanner.pdf.IdKind.CARD, 1f, listOf(true, true))
+        assertEquals(242.6f, slots[0][2], 0.5f)
+        assertEquals(153f, slots[0][3], 0.5f)
+        pdf.delete()
+        com.naru.scanner.scan.ScanSession.begin(ctx, null)
+
+        val imgs = (1..3).map { i -> Uri.fromFile(TestUtil.saveJpeg(TestUtil.page("P$i", Color.rgb(60 * i, 80, 160), w = if (i == 2) 1600 else 1000, h = 1300), File(dir, "ph$i.jpg"))) }
+        val four = File(dir, "four.pdf")
+        com.naru.scanner.pdf.PdfTools.photosOnA4(ctx, imgs, four, com.naru.scanner.pdf.PhotoGrid.FOUR, fill = false, repeat = false, progress = noop)
+        assertEquals(1, pages(four))
+        shotPage(four, 0, "n04_photos4")
+        val pass = File(dir, "pass.pdf")
+        com.naru.scanner.pdf.PdfTools.photosOnA4(ctx, imgs.take(1), pass, com.naru.scanner.pdf.PhotoGrid.P4X6, fill = true, repeat = true, progress = noop)
+        assertEquals(1, pages(pass))
+        shotPage(pass, 0, "n05_photos_passport")
+        val big = File(dir, "p1015.pdf")
+        com.naru.scanner.pdf.PdfTools.photosOnA4(ctx, imgs, big, com.naru.scanner.pdf.PhotoGrid.P10X15, fill = true, repeat = false, progress = noop)
+        assertEquals(2, pages(big))
+        shotPage(big, 0, "n06_photos_10x15")
+    }
+
+    @Test
+    fun removeShadowsCleansScans() {
+        val page = TestUtil.page("Shadow", Color.rgb(30, 58, 138))
+        val c = android.graphics.Canvas(page)
+        val p = android.graphics.Paint()
+        p.shader = android.graphics.LinearGradient(0f, 0f, 1240f, 1754f, Color.argb(0, 0, 0, 0), Color.argb(120, 0, 0, 0), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, 1240f, 1754f, p)
+        val img = TestUtil.saveJpeg(page, File(dir, "sh.jpg"))
+        val f = File(dir, "sh.pdf")
+        PdfOps.imagesToPdf(ctx, listOf(Uri.fromFile(img)), f, PageFit.IMAGE, noop)
+        val out = File(dir, "sh_out.pdf")
+        assertEquals(1, com.naru.scanner.pdf.PdfTools.removeShadows(f, null, out, com.naru.scanner.settings.ScanFilter.ENHANCED, noop))
+        shotPage(f, 0, "n07_shadow_before")
+        shotPage(out, 0, "n08_shadow_after")
+        fun corner(x: File) = runBlocking { val s = PdfSession.open(x); val b = s.render(0, 600)!!; s.closeNow(); Color.green(b.getPixel(590, 840)) }
+        log("shadow corner ${corner(f)} -> ${corner(out)}")
+        assertTrue(corner(out) > corner(f) + 40)
+        // ملف نص بس: مايتلمسش
+        assertEquals(0, com.naru.scanner.pdf.PdfTools.removeShadows(textPdf("plain.pdf", "Only text"), null, File(dir, "x.pdf"), com.naru.scanner.settings.ScanFilter.ENHANCED, noop))
+    }
+
+    @Test
+    fun formFillArabicAndLatin() {
+        val f = TestUtil.formPdf(File(dir, "form.pdf"))
+        val info = com.naru.scanner.pdf.PdfForms.read(f)
+        log("fields " + info.fields.joinToString { it.name + "@" + it.rect.joinToString() })
+        assertEquals(2, info.fields.size)
+        assertEquals(118f, info.fields[0].rect[1], 1f)
+        val out = File(dir, "form_out.pdf")
+        com.naru.scanner.pdf.PdfForms.fill(f, null, out, mapOf("Full name" to "عمر خالد", "City" to "Riyadh"))
+        shotPage(out, 0, "n09_form")
+        assertTrue(texts(out)[0].text.contains("Riyadh"))
+        val b = runBlocking { val s = PdfSession.open(out); val x = s.render(0, 1190)!!; s.closeNow(); x }
+        var ink = 0
+        for (y in 236 until 284) for (x in 400 until 900) if (Color.red(b.getPixel(x, y)) < 110) ink++
+        log("arabic field ink $ink")
+        assertTrue("arabic value missing", ink > 80)
+    }
+
+    @Test
+    fun vaultTrashAndMeta() {
+        val meta = com.naru.scanner.data.FileMeta
+        val f = Library.newFile(ctx, "ملف سري")
+        textPdf("v.pdf", "Vault content").copyTo(f, true)
+        val bytes = f.readBytes()
+        meta.setFolder(listOf(f.name), "عقود")
+        meta.setProgress(f.name, 2, 9)
+        assertEquals("عقود", meta.folder(f.name))
+        val ren = Library.rename(ctx, f, "ملف سري جديد")!!
+        assertEquals("عقود", meta.folder(ren.name))
+        assertEquals(2, meta.progress(ren.name)!!.page)
+
+        // السلة
+        val trash = com.naru.scanner.data.Trash
+        assertTrue(trash.put(ctx, ren))
+        assertFalse(ren.exists())
+        val item = trash.list(ctx).first { it.name == ren.name }
+        assertEquals(30, item.daysLeft())
+        val back = trash.restore(ctx, item)!!
+        assertArrayEquals(bytes, back.readBytes())
+        assertEquals("عقود", meta.folder(back.name))
+
+        // الخزنة
+        val vault = com.naru.scanner.data.Vault
+        vault.setPin(ctx, "2580")
+        assertTrue(vault.add(ctx, back))
+        assertFalse(back.exists())
+        assertEquals(null, meta.folder(back.name))
+        val enc = File(ctx.noBackupFilesDir, "vault").listFiles()!!.filter { it.name.endsWith(".nrv") }
+        assertTrue(enc.isNotEmpty())
+        assertTrue("plain text inside vault file", enc.none { String(it.readBytes(), Charsets.ISO_8859_1).contains("%PDF") })
+        vault.lock(ctx)
+        assertTrue(vault.list(ctx).isEmpty())
+        assertFalse(vault.tryPin(ctx, "0000"))
+        assertTrue(vault.tryPin(ctx, "2580"))
+        val v = vault.list(ctx).first { it.name == back.name }
+        val open = vault.open(ctx, v)
+        assertTrue(Library.isViewOnly(ctx, open))
+        assertArrayEquals(bytes, open.readBytes())
+        val restored = vault.takeOut(ctx, v)
+        assertArrayEquals(bytes, restored.readBytes())
+        assertTrue(vault.list(ctx).none { it.id == v.id })
+        restored.delete()
+        vault.lock(ctx)
+        ctx.getSharedPreferences("naru_vault", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        meta.deleteFolder("عقود")
+        log("vault + trash OK")
+    }
 }
 
 private object BitmapFactoryCompat {
