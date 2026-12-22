@@ -91,6 +91,10 @@ class UiTour {
     private fun pause(ms: Long = 1200) {
         compose.waitForIdle()
         Thread.sleep(ms)
+        // delay() جوه الشاشات بيمشي بساعة الاختبار مش بالساعة الحقيقية
+        compose.mainClock.advanceTimeBy(ms)
+        compose.waitForIdle()
+        Thread.sleep(150)
         compose.waitForIdle()
     }
 

@@ -145,7 +145,8 @@ object Ocr {
             if (old > 0f && r0 - l0 < 0.25f * (x1 - x0)) return
             var best: List<MutableList<W>> = emptyList()
             var bestScore = 0f
-            for (target in intArrayOf(48, 90, 64)) {
+            // سطر واحد خام الأول (أثبت طريقة للعناوين العربي)، وبعدين كفقرة بمقاسين
+            for ((target, mode) in listOf(48 to TessBaseAPI.PageSegMode.PSM_RAW_LINE, 56 to TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK, 90 to TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)) {
                 val k = minOf(target.toFloat() / (y1 - y0), 4000f / (x1 - x0))
                 val pad = 24
                 val cw = ((x1 - x0) * k).toInt().coerceAtLeast(8)
@@ -159,7 +160,7 @@ object Ocr {
                 android.graphics.Canvas(crop).drawBitmap(
                     small, null, android.graphics.Rect(pad, pad, pad + cw, pad + ch), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
                 )
-                val got = pass(crop, TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK, 55f)
+                val got = pass(crop, mode, 55f)
                 crop.recycle()
                 val sc = score(got.flatten())
                 if (sc > bestScore) {

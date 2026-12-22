@@ -150,6 +150,8 @@ private class Finder(private val file: File) {
     var active by mutableIntStateOf(0)
     var reading by mutableStateOf<Pair<Int, Int>?>(null)
     var usedOcr by mutableStateOf(false)
+    /** الكلمة اللي نتايجها ظاهرة دلوقتي. */
+    var searched by mutableStateOf("")
 
     /** فيه صفحات صور من غير نص. */
     val needsOcr: Boolean get() = !usedOcr && pages?.any { (it?.letters ?: 0) < 12 } == true
@@ -295,6 +297,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
         delay(220)
         val r = withContext(Dispatchers.Default) { PdfText.find(pages, query) }
         finder.hits = r
+        finder.searched = query
         // أول نتيجة من الصفحة اللي واقف عندها
         val i = r.indexOfFirst { it.page >= page }.coerceAtLeast(0)
         finder.active = i
@@ -603,7 +606,7 @@ private fun SearchBar(query: String, onQuery: (String) -> Unit, finder: Finder, 
                 modifier = Modifier.weight(1f).focusRequester(focus).testTag("searchField"),
             )
             val n = finder.hits.size
-            if (query.isNotBlank() && finder.pages != null) Text(
+            if (query.isNotBlank() && finder.searched == query) Text(
                 if (n == 0) s.vNoMatch else s.vMatch(finder.active + 1, n), style = MaterialTheme.typography.labelMedium.copy(textDirection = if (n == 0) TextDirection.Content else TextDirection.Ltr), fontWeight = FontWeight.Bold,
                 color = if (n == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 6.dp).testTag("matchCount"),
