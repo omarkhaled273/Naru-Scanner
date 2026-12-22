@@ -459,7 +459,7 @@ class UiTour {
         TestUtil.formPdf(Library.newFile(ctx, "Application form")).setLastModified(System.currentTimeMillis() - 7_200_000L)
         com.naru.scanner.data.FileMeta.addReady()
         com.naru.scanner.data.FileMeta.setFolder(listOf("فاتورة كهرباء.pdf"), "فواتير")
-        assertEquals(listOf("فواتير", "عقود", "بطاقات", "ملاحظات"), com.naru.scanner.data.FileMeta.folders().map { com.naru.scanner.data.FileMeta.label(it) })
+        assertEquals(listOf("@receipts", "@contracts", "@ids", "@notes"), com.naru.scanner.data.FileMeta.folders())
         com.naru.scanner.data.FileMeta.setProgress("ملزمة فيزياء.pdf", 2, 5)
         inst.uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.CAMERA)
         Prefs.lang = Lang.AR

@@ -139,9 +139,9 @@ fun DraftsList(drafts: List<Draft>, grid: Boolean, sort: DocSort, searching: Boo
                             Icon(d.kind.icon, null, Modifier.size(14.dp), tint = cs.primary)
                             HGap(4)
                             Text(d.kind.label(s), style = MaterialTheme.typography.labelMedium, color = cs.primary, maxLines = 1)
-                            Text("  •  " + s.pages(d.pages) + "  •  " + formatSize(d.size), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("  •  " + s.pages(d.pages), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(formatDate(d.updated), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+                        Text(formatDate(d.updated) + "  •  " + formatSize(d.size), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
                     }
                     DraftMenu(cs.onSurfaceVariant, { renaming = d }, { deleting = d })
                 }
