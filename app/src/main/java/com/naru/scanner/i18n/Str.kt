@@ -560,7 +560,7 @@ class Str(val ar: Boolean) {
     val aSearchable = t("خليه قابل للبحث", "Make searchable")
     val sufClean = t("منضّف", "cleaned")
     val sufSearchable = t("قابل للبحث", "searchable")
-    val sufFilled = t("مليان", "filled")
+    val sufFilled = t("مكتمل", "filled")
     val noScannedPages = t("الملف ده مفيهوش صفحات ممسوحة أو متصورة.", "This file has no scanned pages.")
     fun rShadows(n: Int) = t("اتنضّف $n صفحة", if (n == 1) "Cleaned 1 page" else "Cleaned $n pages")
     val alreadySearchable = t("الملف ده فيه نص أصلاً (تقدر تبحث وتنسخ منه)، أو مفيهوش كلام يتقري.", "This file already has text you can search and copy, or nothing readable was found.")

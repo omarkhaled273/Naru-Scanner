@@ -190,7 +190,8 @@ private suspend fun cropOf(session: PdfSession, f: FormField): Bitmap? {
     val full = session.render(f.page, 1100) ?: return null
     return withContext(Dispatchers.Default) {
         val k = full.width / pw
-        val w = min(pw, max(f.rect[2] + 170f, pw * 0.62f))
+        // عرض الصفحة كله: اسم الخانة ممكن يكون على يمينها أو شمالها
+        val w = pw
         val h = min(ph, max(f.rect[3] + 34f, 62f))
         val x = (f.rect[0] + f.rect[2] / 2 - w / 2).coerceIn(0f, pw - w)
         val y = (f.rect[1] + f.rect[3] / 2 - h / 2).coerceIn(0f, ph - h)

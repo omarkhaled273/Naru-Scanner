@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -206,12 +207,14 @@ private fun PinPad(
 ) {
     val s = LocalStr.current
     var pin by remember(reset) { mutableStateOf("") }
+    // شاشات قصيرة: لوحة الأرقام كلها لازم تبان من غير تمرير
+    val small = LocalConfiguration.current.screenHeightDp < 720
     Scaffold(topBar = { NaruTopBar(title = s.tVault, onBack = onBack) }) { pad ->
         Column(
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
-            IconBadge(Icons.Outlined.Shield, MaterialTheme.colorScheme.primary, 72)
+            if (!small) IconBadge(Icons.Outlined.Shield, MaterialTheme.colorScheme.primary, 72)
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -234,7 +237,7 @@ private fun PinPad(
                                 val ok = pin.length in 4..8
                                 val on = enabled && when (c) { '<' -> pin.isNotEmpty(); '>' -> ok; else -> pin.length < 8 }
                                 Box(
-                                    Modifier.size(72.dp).clip(CircleShape)
+                                    Modifier.size(if (small) 62.dp else 72.dp).clip(CircleShape)
                                         .background(
                                             when {
                                                 c == '>' && on -> MaterialTheme.colorScheme.primary
@@ -345,7 +348,7 @@ private fun VaultFiles(nav: NavHostController, onChangePin: () -> Unit) {
                         HGap(12)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(stripPdf(v.name), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(formatSize(v.size) + "  •  " + formatDate(v.addedAt), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatSize(v.size) + "  •  " + formatDate(v.addedAt), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Box {
                             IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, s.more) }

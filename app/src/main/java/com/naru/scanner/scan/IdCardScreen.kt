@@ -159,7 +159,7 @@ fun IdCardScreen(nav: NavHostController) {
                         Act(s.rotate, Icons.Outlined.RotateRight) { current?.let { it.rotation = (it.rotation + 90) % 360; it.version++ } }
                         Act(s.retake, Icons.Outlined.Replay) { current?.let { ScanSession.retakeId = it.id; nav.popBackStack() } }
                         if (kind.faces > 1) Act(s.idSwap, Icons.Outlined.SwapVert) { if (pages.size == 2) { pages.add(pages.removeAt(0)); sel = 1 - sel.coerceIn(0, 1) } }
-                        Act(s.saveImages, Icons.Outlined.Collections) { save(true) }
+                        Act(s.image, Icons.Outlined.Collections) { save(true) }
                     }
                 }
             }
