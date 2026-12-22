@@ -152,7 +152,7 @@ fun FormScreen(nav: NavHostController, file: File) {
 @Composable
 private fun FieldCard(f: FormField, session: PdfSession?, value: String, onChange: (String) -> Unit) {
     val s = LocalStr.current
-    val crop by produceState<Bitmap?>(null, session, f.name) { value = session?.let { cropOf(it, f) } }
+    val crop by produceState<Bitmap?>(null, session, f.name) { this.value = session?.let { cropOf(it, f) } }
     // أسماء زي Text1 مالهاش معنى للمستخدم: الصورة اللي فوق بتوضّح المكان
     val label = f.label.takeIf { l -> l.isNotBlank() && !Regex("(?i)(text|check ?box|field|untitled|undefined|group|radio|button)?[ _.\\-]*\\d*(\\[\\d+])?").matches(l) }
     Column(
