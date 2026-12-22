@@ -234,6 +234,7 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
                         InputKind.NONE -> {}
                     }
 
+                    if (tool == Tool.SHADOWS) inputs.firstOrNull()?.let { ShadowPreview(it, password, opts) }
                     ToolOptionsUI(tool, opts)
 
                     val ready = when (tool.input) {

@@ -178,6 +178,19 @@ object PdfTools {
         return cleaned
     }
 
+    /** أول صفحة ممسوحة في الملف (مصغّرة) للمعاينة، أو null لو مفيش. */
+    fun scanPreview(src: File, password: String?, maxSide: Int): Bitmap? = PdfOps.open(src, password).use { doc ->
+        for (i in 0 until min(doc.numberOfPages, 5)) {
+            val page = doc.getPage(i)
+            val raw = biggest(page.resources, 0)?.third?.image ?: continue
+            val k = maxSide.toFloat() / maxOf(raw.width, raw.height)
+            val b = if (k >= 1f) raw else Bitmap.createScaledBitmap(raw, maxOf(1, (raw.width * k).toInt()), maxOf(1, (raw.height * k).toInt()), true)
+            if (b !== raw) raw.recycle()
+            return@use ScanProcessor.rotate(b, ((page.rotation % 360) + 360) % 360)
+        }
+        null
+    }
+
     private fun biggest(res: PDResources?, depth: Int): Triple<PDResources, com.tom_roush.pdfbox.cos.COSName, PDImageXObject>? {
         if (res == null || depth > 5) return null
         var best: Triple<PDResources, com.tom_roush.pdfbox.cos.COSName, PDImageXObject>? = null

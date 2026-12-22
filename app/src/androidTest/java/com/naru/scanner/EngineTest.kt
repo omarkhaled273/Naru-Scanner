@@ -775,6 +775,15 @@ class EngineTest {
         assertTrue(two.all { it.length() > 20_000 })
         val one = android.graphics.BitmapFactory.decodeFile(two[0].path)
         assertEquals(1.586f, one.width.toFloat() / one.height, 0.02f)
+        // النسخة المجانية: العلامة في شريط تحت الكارت مش على بياناته
+        try {
+            Pro.testMode = false
+            val free = android.graphics.BitmapFactory.decodeFile(ses.saveIdFaces(ctx, "id-img", listOf("الوش", "الضهر")) { }[0].path)
+            assertTrue(free.height > one.height)
+            TestUtil.shot(ctx, "n03b_face_free", Bitmap.createScaledBitmap(free, 900, 900 * free.height / free.width, true))
+        } finally {
+            Pro.testMode = true
+        }
         com.naru.scanner.scan.ScanSession.begin(ctx, null)
 
         val imgs = (1..3).map { i -> Uri.fromFile(TestUtil.saveJpeg(TestUtil.page("P$i", Color.rgb(60 * i, 80, 160), w = if (i == 2) 1600 else 1000, h = 1300), File(dir, "ph$i.jpg"))) }
@@ -805,6 +814,9 @@ class EngineTest {
         val out = File(dir, "sh_out.pdf")
         assertEquals(1, com.naru.scanner.pdf.PdfTools.removeShadows(f, null, out, com.naru.scanner.settings.ScanFilter.ENHANCED, progress = noop))
         shotPage(f, 0, "n07_shadow_before")
+        val pv = com.naru.scanner.pdf.PdfTools.scanPreview(f, null, 1000)!!
+        assertEquals(1000, maxOf(pv.width, pv.height))
+        assertNull(com.naru.scanner.pdf.PdfTools.scanPreview(textPdf("plain2.pdf", "Only text"), null, 1000))
         shotPage(out, 0, "n08_shadow_after")
         fun corner(x: File) = runBlocking { val s = PdfSession.open(x); val b = s.render(0, 600)!!; s.closeNow(); Color.green(b.getPixel(590, 840)) }
         log("shadow corner ${corner(f)} -> ${corner(out)}")

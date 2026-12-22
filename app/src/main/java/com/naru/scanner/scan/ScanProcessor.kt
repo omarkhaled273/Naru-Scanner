@@ -393,7 +393,7 @@ object Filters {
         val xm = XMap(w, bg.w)
         val row = FloatArray(bg.w)
         // القوة هنا = الحد بين الأبيض والأسود: أعلى يعني الكلام أتقل، وأقل يعني أخف
-        val t = (0.72f + (k - 1f) * 0.3f).coerceIn(0.42f, 0.86f)
+        val t = 0.72f + (k - 1f) * (if (k < 1f) 0.2f else 0.3f)
         val e = 0.07f
         forEachStrip(b) { buf, y0, count ->
             for (ry in 0 until count) {

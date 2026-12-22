@@ -33,6 +33,7 @@ import com.naru.scanner.data.Library
 import com.naru.scanner.pro.Pro
 import androidx.compose.ui.test.longClick
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import com.naru.scanner.pdf.PageFit
 import com.naru.scanner.pdf.PdfOps
 import com.naru.scanner.scan.ScanSession
@@ -575,8 +576,14 @@ class UiTour {
             tap("أكبر")
             tap("محسّن")
             shot("x30_id_enhanced")
-            compose.onNodeWithTag("strength").performTouchInput { click(Offset(width * 0.95f, height * 0.5f)) }
+            compose.onNodeWithTag("strength").performTouchInput { click(Offset(width * 0.05f, height * 0.5f)) }
+            assertTrue(ScanSession.pages.all { it.strength > 0.9f })
             shot("x30b_id_strong")
+            tag("idSave")
+            shot("x30b2_id_save_all")
+            back()
+            compose.onNodeWithTag("strength").performTouchInput { click(Offset(width * 0.6f, height * 0.5f)) }
+            pause()
             tag("faceZoom:الضهر")
             pause(1500)
             shot("x30c_id_preview")
@@ -597,6 +604,10 @@ class UiTour {
             tap("ملف PDF")
             pause(6000)
             shot("x31_id_saved")
+            tap("المزيد")
+            sheetTap("إزالة الظلال")
+            pause(2500)
+            shot("x31b_shadow_tool")
             home()
             tap("الأدوات")
             tool("صور على A4")
