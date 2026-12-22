@@ -588,7 +588,7 @@ class UiTour {
             pause(1500)
             shot("x30c_id_preview")
             val bar = compose.onNodeWithTag("previewBar").fetchSemanticsNode().boundsInWindow
-            assertTrue("preview bar $bar", bar.height > 60 && bar.bottom <= ctx.resources.displayMetrics.heightPixels + 200 && bar.top < ctx.resources.displayMetrics.heightPixels * 0.96f)
+            assertTrue("preview bar $bar", bar.height > 40 * ctx.resources.displayMetrics.density && bar.bottom <= inst.uiAutomation.takeScreenshot().height)
             back()
             tag("faceDelete:الوش")
             shot("x30d_id_deleted")
