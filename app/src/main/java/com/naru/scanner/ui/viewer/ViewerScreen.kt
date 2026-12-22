@@ -89,6 +89,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.naru.scanner.data.FileMeta
@@ -601,7 +602,7 @@ private fun SearchBar(query: String, onQuery: (String) -> Unit, finder: Finder, 
             )
             val n = finder.hits.size
             if (query.isNotBlank() && finder.pages != null) Text(
-                if (n == 0) s.vNoMatch else s.vMatch(finder.active + 1, n), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                if (n == 0) s.vNoMatch else s.vMatch(finder.active + 1, n), style = MaterialTheme.typography.labelMedium.copy(textDirection = if (n == 0) TextDirection.Content else TextDirection.Ltr), fontWeight = FontWeight.Bold,
                 color = if (n == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 6.dp).testTag("matchCount"),
             )

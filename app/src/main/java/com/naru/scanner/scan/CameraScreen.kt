@@ -289,7 +289,8 @@ private fun CameraContent(nav: NavHostController) {
         analysis.setAnalyzer(executor) { image ->
             try {
                 val frame = image.toBitmap()
-                val q = DocDetector.detect(frame, 320)
+                val card = ScanSession.idKind
+                val q = if (card != null) DocDetector.detectCard(frame, card.aspect, 320) else DocDetector.detect(frame, 320)
                 frame.recycle()
                 val rot = image.imageInfo.rotationDegrees
                 val rq = q?.let { rotateQuad(it, rot) }

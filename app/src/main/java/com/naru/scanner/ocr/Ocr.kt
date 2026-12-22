@@ -6,7 +6,6 @@ import com.googlecode.tesseract.android.TessBaseAPI
 import com.naru.scanner.pdf.PdfOps
 import com.naru.scanner.pdf.PdfSession
 import com.naru.scanner.pdf.PdfText
-import com.naru.scanner.pdf.TextLine
 import com.naru.scanner.pdf.TextPage
 import com.naru.scanner.pdf.TextWord
 import com.naru.scanner.scan.Filters
@@ -40,6 +39,9 @@ object Ocr {
         return root
     }
 
+    /** كلمة بالبكسل + درجة الثقة. */
+    private class W(val t: String, val x0: Int, val y0: Int, val x1: Int, val y1: Int, val conf: Float)
+
     class Engine internal constructor(private val api: TessBaseAPI) {
         /** بيقرا صورة صفحة. w,h = مقاس الصفحة بالـ points (الأماكن بترجع بيهم). */
         fun read(src: Bitmap, w: Float, h: Float): TextPage {
@@ -48,32 +50,130 @@ object Ocr {
             Filters.apply(b, ScanFilter.GRAY)
             val kx = w / b.width
             val ky = h / b.height
-            val lines = ArrayList<TextLine>()
+            try {
+                val lines = pass(b, TessBaseAPI.PageSegMode.PSM_AUTO, 25f)
+                runCatching { recover(b, lines) }
+                val out = lines.filter { it.isNotEmpty() }.mapNotNull { l ->
+                    PdfText.lineOf(l.map { TextWord(it.t, it.x0 * kx, it.y0 * ky, (it.x1 - it.x0) * kx, (it.y1 - it.y0) * ky) })
+                }
+                return TextPage(out, ocr = true)
+            } finally {
+                b.recycle()
+            }
+        }
+
+        private fun pass(b: Bitmap, mode: Int, minConf: Float): MutableList<MutableList<W>> {
+            val lines = ArrayList<MutableList<W>>()
+            val word = TessBaseAPI.PageIteratorLevel.RIL_WORD
+            api.setPageSegMode(mode)
             try {
                 api.setImage(b)
                 api.getUTF8Text()
-                val it = api.resultIterator ?: return TextPage(emptyList(), ocr = true)
-                val cur = ArrayList<TextWord>()
-                fun flush() { PdfText.lineOf(cur)?.let { l -> lines.add(l) }; cur.clear() }
+                val it = api.resultIterator ?: return lines
                 it.begin()
                 do {
-                    if (it.isAtBeginningOf(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)) flush()
-                    val t = it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)?.replace(invisible, "")?.trim().orEmpty()
-                    val conf = it.confidence(TessBaseAPI.PageIteratorLevel.RIL_WORD)
-                    if (t.isEmpty() || conf < 25f) continue
+                    if (lines.isEmpty() || it.isAtBeginningOf(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)) lines.add(ArrayList())
+                    val t = it.getUTF8Text(word)?.replace(invisible, "")?.trim().orEmpty()
+                    val conf = it.confidence(word)
+                    if (t.isEmpty() || conf < minConf) continue
                     // علامة لوحدها بثقة قليلة = وسخ على الورقة
                     if (t.none { c -> c.isLetterOrDigit() } && conf < 60f) continue
-                    val r = it.getBoundingBox(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                    val r = it.getBoundingBox(word)
                     if (r == null || r.size < 4 || r[2] <= r[0] || r[3] <= r[1]) continue
-                    cur.add(TextWord(t, r[0] * kx, r[1] * ky, (r[2] - r[0]) * kx, (r[3] - r[1]) * ky))
-                } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
-                flush()
+                    lines.last().add(W(t, r[0], r[1], r[2], r[3], conf))
+                } while (it.next(word))
                 it.delete()
             } finally {
                 api.clear()
-                b.recycle()
             }
-            return TextPage(lines, ocr = true)
+            lines.removeAll { l -> l.isEmpty() }
+            return lines
+        }
+
+        private fun score(l: List<W>): Float = l.sumOf { w -> ((w.conf - 50f) * w.t.count { it.isLetterOrDigit() }).toDouble() }.toFloat()
+
+        /**
+         * المحرك ساعات بيسيب العناوين العربي الكبيرة (بيفتكرها رسمة). هنا بندوّر على أي حبر
+         * لسه محدش قراه، ونقراه لوحده بمقاس مناسب، ونحطه مكانه لو القراءة أحسن.
+         */
+        private fun recover(b: Bitmap, lines: MutableList<MutableList<W>>) {
+            val s = 8
+            val gw = b.width / s
+            val gh = b.height / s
+            if (gw < 8 || gh < 8) return
+            val cells = IntArray(gw * gh)
+            val buf = IntArray(b.width * s)
+            for (gy in 0 until gh) {
+                b.getPixels(buf, 0, b.width, 0, gy * s, b.width, s)
+                for (i in 0 until s) for (x in 0 until gw * s) if ((buf[i * b.width + x] shr 8) and 0xFF < 140) cells[gy * gw + x / s]++
+            }
+            for (l in lines) for (w in l) if (w.conf >= 60f) {
+                val p = ((w.y1 - w.y0) / 4) / s + 1
+                for (y in (w.y0 / s - p).coerceAtLeast(0)..(w.y1 / s + p).coerceAtMost(gh - 1))
+                    for (x in (w.x0 / s - p).coerceAtLeast(0)..(w.x1 / s + p).coerceAtMost(gw - 1)) cells[y * gw + x] = 0
+            }
+            var y = 0
+            var tries = 0
+            while (y < gh && tries < 14) {
+                fun has(r: Int): Boolean { for (x in 0 until gw) if (cells[r * gw + x] >= 6) return true; return false }
+                if (!has(y)) { y++; continue }
+                var last = y
+                var e = y + 1
+                while (e < gh && e - last <= 2) { if (has(e)) last = e; e++ }
+                var l = gw
+                var r = -1
+                var n = 0
+                for (yy in y..last) for (x in 0 until gw) if (cells[yy * gw + x] >= 6) { n++; if (x < l) l = x; if (x > r) r = x }
+                val bh = (last - y + 1) * s
+                val bw = (r - l + 1) * s
+                val top = y * s
+                y = e
+                if (bh < 2 * s || bh > b.height * 0.09f || bw < bh * 1.2f || n < 10) continue
+                tries++
+                band(b, lines, l * s - 12, top - 12, l * s + bw + 12, top + bh + 12)
+            }
+        }
+
+        private fun band(b: Bitmap, lines: MutableList<MutableList<W>>, l0: Int, t0: Int, r0: Int, b0: Int) {
+            val near = lines.flatten().filter { w -> minOf(w.y1, b0) - maxOf(w.y0, t0) >= 0.5f * minOf(w.y1 - w.y0, b0 - t0) }
+            val old = score(near)
+            val x0 = minOf(l0, (near.minOfOrNull { it.x0 } ?: l0) - 8).coerceAtLeast(0)
+            val y0 = minOf(t0, (near.minOfOrNull { it.y0 } ?: t0) - 8).coerceAtLeast(0)
+            val x1 = maxOf(r0, (near.maxOfOrNull { it.x1 } ?: r0) + 8).coerceAtMost(b.width)
+            val y1 = maxOf(b0, (near.maxOfOrNull { it.y1 } ?: b0) + 8).coerceAtMost(b.height)
+            // السطر اتقرا كويس والباقي حاجة بسيطة: مش محتاج إعادة
+            if (old > 0f && r0 - l0 < 0.25f * (x1 - x0)) return
+            var best: List<MutableList<W>> = emptyList()
+            var bestScore = 0f
+            for (target in intArrayOf(48, 90, 64)) {
+                val k = minOf(target.toFloat() / (y1 - y0), 4000f / (x1 - x0))
+                val pad = 24
+                val cw = ((x1 - x0) * k).toInt().coerceAtLeast(8)
+                val ch = ((y1 - y0) * k).toInt().coerceAtLeast(8)
+                val crop = Bitmap.createBitmap(cw + 2 * pad, ch + 2 * pad, Bitmap.Config.ARGB_8888)
+                crop.eraseColor(android.graphics.Color.WHITE)
+                // التصغير على خطوتين عشان الحروف ماتتقطعش
+                val piece = Bitmap.createBitmap(b, x0, y0, x1 - x0, y1 - y0)
+                var small = piece
+                while (small.height > ch * 2 && small.width > 16) small = Bitmap.createScaledBitmap(small, small.width / 2, small.height / 2, true)
+                android.graphics.Canvas(crop).drawBitmap(
+                    small, null, android.graphics.Rect(pad, pad, pad + cw, pad + ch), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+                )
+                val got = pass(crop, TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK, 55f)
+                crop.recycle()
+                val sc = score(got.flatten())
+                if (sc > bestScore) {
+                    bestScore = sc
+                    best = got.map { gl ->
+                        gl.map { w -> W(w.t, x0 + ((w.x0 - pad) / k).toInt(), y0 + ((w.y0 - pad) / k).toInt(), x0 + ((w.x1 - pad) / k).toInt(), y0 + ((w.y1 - pad) / k).toInt(), w.conf) }.toMutableList()
+                    }
+                }
+            }
+            if (best.isEmpty() || bestScore <= maxOf(60f, old * 1.35f)) return
+            val drop = near.toSet()
+            lines.forEach { l -> l.removeAll { it in drop } }
+            val at = lines.indexOfFirst { l -> l.isNotEmpty() && l.minOf { it.y0 } > y0 }
+            lines.addAll(if (at < 0) lines.size else at, best)
         }
     }
 
@@ -84,7 +184,6 @@ object Ocr {
             try {
                 val root = withContext(Dispatchers.IO) { data(ctx) }
                 check(api.init(root.absolutePath, lang.code)) { "ocr init" }
-                api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
                 block(Engine(api))
             } finally {
                 api.recycle()

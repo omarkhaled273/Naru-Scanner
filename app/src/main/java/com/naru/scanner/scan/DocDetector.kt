@@ -69,6 +69,58 @@ object DocDetector {
         return detectPixels(px, w, h)
     }
 
+    /**
+     * بطاقة/جواز: ممكن تكون ملوّنة (مش بيضا زي الورق)، فبندوّر على اللي مختلف عن لون السطح اللي تحتها،
+     * ونختار الشكل اللي نسبته قريبة من نسبة الكارت الحقيقية.
+     */
+    fun detectCard(bitmap: Bitmap, aspect: Float, maxSide: Int = 512): Quad? {
+        val s = min(maxSide, 512).toFloat() / max(bitmap.width, bitmap.height)
+        val small = if (s < 1f) {
+            Bitmap.createScaledBitmap(bitmap, max(1, (bitmap.width * s).roundToInt()), max(1, (bitmap.height * s).roundToInt()), true)
+        } else bitmap
+        val w = small.width
+        val h = small.height
+        if (w < 24 || h < 24) return null
+        val px = IntArray(w * h)
+        small.getPixels(px, 0, w, 0, 0, w, h)
+        if (small !== bitmap) small.recycle()
+
+        val cands = ArrayList<Quad>()
+        detectPixels(px, w, h)?.let { cands.add(it) }
+        // لون السطح = متوسط حواف الصورة
+        val rw = max(2, (min(w, h) * 0.03f).roundToInt())
+        val hr = IntArray(256); val hg = IntArray(256); val hb = IntArray(256)
+        var n = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            if (x >= rw && x < w - rw && y >= rw && y < h - rw) continue
+            val c = px[y * w + x]
+            hr[(c shr 16) and 0xFF]++; hg[(c shr 8) and 0xFF]++; hb[c and 0xFF]++; n++
+        }
+        val br = median(hr, n); val bg = median(hg, n); val bb = median(hb, n)
+        val dist = IntArray(w * h) { i ->
+            val c = px[i]
+            ((abs(((c shr 16) and 0xFF) - br) + abs(((c shr 8) and 0xFF) - bg) + abs((c and 0xFF) - bb)) / 2).coerceAtMost(255)
+        }
+        val d = boxBlur(dist, w, h, 2)
+        val fine = boxBlur(IntArray(w * h) { i -> (dist[i] * 2).coerceAtMost(255) }, w, h, 1)
+        for (t in intArrayOf(28, 42, 62)) {
+            val f = fit(BooleanArray(w * h) { d[it] > t }, fine, w, h) ?: continue
+            val q = Quad.ordered(f.quad.map { PointF(((it[0] + 0.5) / w).toFloat().coerceIn(0f, 1f), ((it[1] + 0.5) / h).toFloat().coerceIn(0f, 1f)) })
+            if (valid(q, w.toFloat() / h)) cands.add(q)
+        }
+        fun area(q: Quad): Float {
+            val p = q.points
+            var a = 0f
+            for (i in 0 until 4) { val u = p[i]; val v = p[(i + 1) % 4]; a += u.x * v.y - v.x * u.y }
+            return abs(a) / 2f
+        }
+        return cands.mapNotNull { q ->
+            val r = ScanProcessor.pageAspect(q, w, h, 0f).let { if (it < 1f) 1f / it else it }
+            val e = abs(kotlin.math.ln(r / aspect))
+            if (e > 0.22f) null else q to area(q) * (1f - 2f * e)
+        }.maxByOrNull { it.second }?.first
+    }
+
     fun detectPixels(px: IntArray, w: Int, h: Int): Quad? {
         val raw = IntArray(w * h)
         for (i in px.indices) {

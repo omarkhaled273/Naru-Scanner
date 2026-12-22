@@ -74,10 +74,14 @@ fun Context.shareFiles(files: List<File>, mime: String = "application/pdf") {
 fun stripPdf(name: String): String =
     if (name.endsWith(".pdf", ignoreCase = true)) name.dropLast(4) else name
 
-fun formatSize(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024L * 1024 -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
-    else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+fun formatSize(bytes: Long): String {
+    val t = when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024L * 1024 -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
+        else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+    }
+    // في الواجهة العربي الرقم لازم يفضل قبل الوحدة (106 KB مش KB 106)
+    return if (Prefs.isArabic) "\u2066$t\u2069" else t
 }
 
 private val arabicLatinDigits: Locale = Locale.forLanguageTag("ar-u-nu-latn")

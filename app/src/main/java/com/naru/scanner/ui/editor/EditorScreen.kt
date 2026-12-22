@@ -398,7 +398,7 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
                     IconButton(onClick = { if (cur > 0) { cur--; selectedId = null } }, enabled = cur > 0, modifier = Modifier.size(38.dp)) {
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, s.prevPage, tint = Color.White)
                     }
-                    Text("${cur + 1} / ${doc.pages.size}", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Text("${cur + 1} / ${doc.pages.size}", color = Color.White, style = MaterialTheme.typography.labelLarge.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
                     IconButton(onClick = { if (cur < doc.pages.size - 1) { cur++; selectedId = null } }, enabled = cur < doc.pages.size - 1, modifier = Modifier.size(38.dp)) {
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, s.nextPage, tint = Color.White)
                     }

@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.naru.scanner.i18n.LocalStr
@@ -378,7 +379,7 @@ fun PdfPages(
                     Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onPages).padding(horizontal = 10.dp, vertical = 8.dp).testTag("pagePill"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${current + 1} / ${sizes.size}", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text("${current + 1} / ${sizes.size}", color = Color.White, style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Ltr), fontWeight = FontWeight.Bold)
                     if (scale > 1.05f) Text("  ${(scale * 100).roundToInt()}%", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium)
                 }
                 IconButton(onClick = { go(1) }, enabled = current < sizes.size - 1, modifier = Modifier.size(42.dp)) {

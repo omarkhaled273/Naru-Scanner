@@ -469,7 +469,7 @@ private fun PagePreview(p: ScanPage, n: Int, total: Int) {
             color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(50),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
         ) {
-            Text("$n / $total", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
+            Text("$n / $total", color = Color.White, style = MaterialTheme.typography.labelMedium.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr), modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
         }
     }
 }

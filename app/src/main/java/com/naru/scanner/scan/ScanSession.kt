@@ -94,15 +94,10 @@ object ScanSession {
     suspend fun addFile(ctx: Context, f: File, hint: Quad?, focal: Float = 0f): ScanPage = withContext(Dispatchers.Default) {
         val q = cpu.withLock {
             val bmp = ScanProcessor.decode(ctx, f, 1024)
-            val d = bmp?.let { DocDetector.detect(it, 1024) }
-            // بطاقة: لو الشكل اللي لقيناه نسبته بعيدة عن الكارت يبقى مش هو
             val k = idKind
-            val ok = if (d == null || k == null) d else {
-                val r = ScanProcessor.pageAspect(d, bmp.width, bmp.height, focal).let { if (it < 1f) 1f / it else it }
-                if (r / k.aspect in 0.8f..1.25f) d else null
-            }
+            val d = bmp?.let { if (k != null) DocDetector.detectCard(it, k.aspect) else DocDetector.detect(it, 1024) }
             bmp?.recycle()
-            ok
+            d
         }
         val fr = if (focal > 0f) focal else exifFocal(f)
         val kind = idKind

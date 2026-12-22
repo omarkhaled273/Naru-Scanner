@@ -137,6 +137,8 @@ class UiTour {
     fun tour() {
         // أول الجولة بالنسخة المجانية (علامة + إعلانات + PRO)
         Pro.testMode = false
+        runBlocking { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { ScanSession.begin(ctx, null) } }
+        com.naru.scanner.data.FileMeta.folders().forEach { com.naru.scanner.data.FileMeta.deleteFolder(it) }
         seed()
         inst.uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.CAMERA)
         Prefs.lang = Lang.AR

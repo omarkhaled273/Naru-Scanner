@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -128,6 +130,18 @@ fun DocsTab(
         }
     }
 
+    // تغيير الفولدر أو الترتيب بيرجّع القائمة لأولها
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    var lastView by remember { mutableStateOf(folder to sort) }
+    LaunchedEffect(folder, sort) {
+        if (lastView != folder to sort) {
+            lastView = folder to sort
+            listState.scrollToItem(0)
+            gridState.scrollToItem(0)
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         if (selecting) {
             SelectionHeader(selection.size, shown.size, shown.all { it.absolutePath in selection }, onAll = { all ->
@@ -190,6 +204,7 @@ fun DocsTab(
             }
             grid -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
+                state = gridState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 130.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -208,7 +223,7 @@ fun DocsTab(
                     }
                 }
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 130.dp)) {
                 itemsIndexed(shown, key = { _, f -> f.absolutePath + f.lastModified() }) { i, f ->
                     DocRow(
                         f, actions, Modifier.animateItemPlacement(),
@@ -318,16 +333,14 @@ fun DocRow(
                     Text(s.pages(pages), style = MaterialTheme.typography.labelMedium, color = cs.primary)
                 }
                 Text("  •  " + formatSize(f.length()), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(formatDate(f.lastModified()), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
                 if (folder != null) {
-                    HGap(6)
-                    Icon(Icons.Outlined.Folder, null, Modifier.size(12.dp), tint = cs.onSurfaceVariant)
+                    HGap(8)
+                    Icon(Icons.Outlined.Folder, null, Modifier.size(13.dp), tint = cs.onSurfaceVariant)
                     HGap(3)
-                    Text(folder, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(folder, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            Text(formatDate(f.lastModified()), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
             if (read != null && read.pages > 1 && !locked) ReadingBar(read.page + 1, read.pages)
         }
         if (selecting) {
