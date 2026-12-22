@@ -105,7 +105,7 @@ object Drafts {
 
     // ───────────────────────── المسح والبطاقة ─────────────────────────
 
-    class ScanState(val name: String, val kind: IdKind?, val scale: Float, val frontMissing: Boolean, val pages: List<ScanPage>)
+    class ScanState(val name: String, val kind: IdKind?, val scale: Float, val frontMissing: Boolean, val pages: List<ScanPage>, val picked: Boolean = false, val folder: String? = null)
 
     fun saveScan(ctx: Context, id: String, state: ScanState, thumb: Bitmap?) {
         val dir = dir(ctx, id)
@@ -129,7 +129,8 @@ object Drafts {
             dir,
             JSONObject().put("kind", (if (state.kind != null) DraftKind.ID else DraftKind.SCAN).name).put("name", state.name)
                 .put("updated", System.currentTimeMillis()).put("count", state.pages.size)
-                .put("card", state.kind?.name ?: "").put("scale", state.scale.toDouble()).put("noFront", state.frontMissing).put("pages", arr),
+                .put("card", state.kind?.name ?: "").put("scale", state.scale.toDouble()).put("noFront", state.frontMissing)
+                .put("picked", state.picked).put("folder", state.folder ?: "").put("pages", arr),
         )
         saveThumb(dir, thumb)
         clean(dir, keep)
@@ -155,7 +156,7 @@ object Drafts {
         if (pages.isEmpty()) return null
         return ScanState(
             o.optString("name"), o.optString("card").takeIf { it.isNotEmpty() }?.let { k -> runCatching { IdKind.valueOf(k) }.getOrNull() },
-            o.optDouble("scale", 1.0).toFloat(), o.optBoolean("noFront"), pages,
+            o.optDouble("scale", 1.0).toFloat(), o.optBoolean("noFront"), pages, o.optBoolean("picked"), o.optString("folder").takeIf { it.isNotEmpty() },
         )
     }
 

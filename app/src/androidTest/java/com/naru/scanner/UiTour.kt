@@ -151,6 +151,8 @@ class UiTour {
         Pro.testMode = false
         runBlocking { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { ScanSession.begin(ctx, null) } }
         com.naru.scanner.data.FileMeta.folders().forEach { com.naru.scanner.data.FileMeta.deleteFolder(it) }
+        com.naru.scanner.data.FileMeta.addReady()
+        com.naru.scanner.data.Drafts.list(ctx).forEach { com.naru.scanner.data.Drafts.delete(ctx, it.id) }
         seed()
         inst.uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.CAMERA)
         Prefs.lang = Lang.AR
@@ -351,8 +353,11 @@ class UiTour {
             shot("d06_scan_draft_open")
             assertEquals(2, ScanSession.pages.size)
             tag("scanSave")
+            tag("cat:@receipts")
+            shot("d08_category")
             tap("ملف PDF")
             pause(9000)
+            assertEquals("@receipts", com.naru.scanner.data.FileMeta.folder("فاتورة المورد.pdf"))
             shot("u15_scan_saved")
             assertEquals(0, com.naru.scanner.data.Drafts.list(ctx).size)
             compose.onAllNodesWithText("فاتورة المورد")[0].assertExists()

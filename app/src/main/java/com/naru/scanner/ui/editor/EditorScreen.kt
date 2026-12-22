@@ -279,6 +279,8 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
                 PublicFolder.syncAsync(ctx)
                 // الملف المحفوظ يفتح على نفس الصفحة اللي كنت بتعدّل فيها
                 com.naru.scanner.data.FileMeta.setProgress(out.name, cur, snapshot.pages.size)
+                // النسخة المعدّلة تفضل في نفس فولدر الأصلي
+                com.naru.scanner.data.FileMeta.folder(file.name)?.let { com.naru.scanner.data.FileMeta.setFolder(listOf(out.name), it) }
                 nav.openResult(out)
                 if (draft0 != null) Drafts.delete(ctx, draft0)
             }.onFailure { ctx.toast(s.problemWith(it.message ?: "")) }

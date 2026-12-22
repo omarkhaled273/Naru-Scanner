@@ -298,6 +298,7 @@ fun ReviewScreen(nav: NavHostController) {
             SheetAction(s.saveDraft, Icons.Outlined.EditNote, Color(0xFFF2A900)) { saveDraft() } to s.saveDraftSub,
         ),
         onDismiss = { saveMenu = false },
+        header = { FolderChoice() },
     )
 }
 

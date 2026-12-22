@@ -29,6 +29,19 @@ object NameSuggest {
     private val number = Regex("(?:رقم|no\\.?|number|#|№)\\s*[:.\\-]?\\s*([a-z]{0,5}[-/]?\\d[\\w/\\-]{1,14})", RegexOption.IGNORE_CASE)
     private val date = Regex("\\b(\\d{1,2}|20\\d{2})\\s*[/.\\-]\\s*(\\d{1,2})\\s*[/.\\-]\\s*(20\\d{2}|\\d{1,2})\\b")
 
+    /**
+     * التصنيف الجاهز المناسب، أو null لو مش متأكدين. أدق من الاقتراح: الكلمة لازم تكون كاملة وفي أول الصفحة،
+     * ولو أول نوع ظهر حاجة تانية (عرض سعر، كشف حساب…) مابنصنّفش.
+     */
+    fun category(page: TextPage): String? {
+        val text = PdfText.fold(normalizeDigits(page.text)).take(600)
+        if (text.count { it.isLetter() } < 12) return null
+        val first = kinds.mapNotNull { k ->
+            k.words.mapNotNull { w -> Regex("(?<!\\p{L})(?:و)?(?:ال|لل)?" + Regex.escape(PdfText.fold(w)) + "(?!\\p{L})").find(text)?.range?.first }.minOrNull()?.let { it to k }
+        }.minByOrNull { it.first }?.second ?: return null
+        return com.naru.scanner.data.FileMeta.canonical(first.folderAr).takeIf { it.startsWith("@") }
+    }
+
     fun suggest(page: TextPage, ar: Boolean): Suggestion {
         val lines = page.lines.filter { l -> l.text.count { it.isLetter() } >= 3 }
         if (lines.isEmpty()) return Suggestion(emptyList(), null)

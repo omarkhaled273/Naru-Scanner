@@ -14,7 +14,10 @@ import com.naru.scanner.data.Drafts
 import com.naru.scanner.data.FileMeta
 import com.naru.scanner.data.Library
 import com.naru.scanner.data.PublicFolder
+import com.naru.scanner.ocr.Ocr
+import com.naru.scanner.ocr.OcrLang
 import com.naru.scanner.pdf.IdKind
+import com.naru.scanner.pdf.NameSuggest
 import com.naru.scanner.pdf.PageFit
 import com.naru.scanner.pdf.PdfOps
 import com.naru.scanner.pdf.PdfTools
@@ -76,7 +79,7 @@ object ScanSession {
 
     private var draftMark = ""
 
-    private fun mark() = pages.joinToString("|") { p -> p.key() + p.quad.points.joinToString(",") { "${it.x};${it.y}" } } + "/$docName/$idScale/$frontMissing/$idKind"
+    private fun mark() = pages.joinToString("|") { p -> p.key() + p.quad.points.joinToString(",") { "${it.x};${it.y}" } } + "/$docName/$idScale/$frontMissing/$idKind/$touched/$picked"
 
     /** فيه شغل لسه ماتحفظش؟ (مسودة اتفتحت زي ما هي = لأ) */
     val unsaved: Boolean get() = pages.isNotEmpty() && (draftId == null || mark() != draftMark)
@@ -85,7 +88,7 @@ object ScanSession {
     suspend fun saveDraft(ctx: Context, name: String) {
         val first = pages.first()
         val thumb = runCatching { preview(ctx, first, 420) }.getOrNull()
-        val state = Drafts.ScanState(name, idKind, idScale, frontMissing, pages.toList())
+        val state = Drafts.ScanState(name, idKind, idScale, frontMissing, pages.toList(), touched, picked)
         val id = draftId ?: Drafts.newId()
         withContext(Dispatchers.IO) { Drafts.saveScan(ctx, id, state, thumb) }
         clear(ctx)
@@ -99,6 +102,8 @@ object ScanSession {
         docName = st.name
         idScale = st.scale
         frontMissing = st.frontMissing
+        touched = st.picked
+        picked = st.folder
         pages.addAll(st.pages)
         draftId = id
         draftMark = mark()
@@ -110,6 +115,38 @@ object ScanSession {
         val d = draftId
         clear(ctx)
         if (d != null) Drafts.delete(ctx, d)
+    }
+
+    /** التصنيف اللي المستخدم اختاره بنفسه (touched) أو اقتراح البرنامج. */
+    private var picked by mutableStateOf<String?>(null)
+    private var touched by mutableStateOf(false)
+    var suggested by mutableStateOf<String?>(null)
+        private set
+    private var guessedFor = ""
+
+    val folder: String? get() = when {
+        touched -> picked
+        idKind != null -> FileMeta.IDS.takeIf { it in FileMeta.folders() }
+        else -> suggested?.takeIf { it in FileMeta.folders() }
+    }
+
+    fun pickFolder(f: String?) { picked = f; touched = true }
+
+    /** بيقرا أول صفحة (على الموبايل) ويقترح تصنيف. مابيغيّرش اختيار المستخدم. */
+    suspend fun guessFolder(ctx: Context) {
+        val p = pages.firstOrNull() ?: return
+        if (touched || idKind != null || guessedFor == p.key()) return
+        val key = p.key()
+        val found = withContext(Dispatchers.Default) {
+            runCatching {
+                val b = cpu.withLock { ScanProcessor.render(ctx, p, 2000) } ?: return@runCatching null
+                val text = Ocr.use(ctx, OcrLang.BOTH) { it.read(b, 595f, 595f * b.height / b.width) }
+                b.recycle()
+                NameSuggest.category(text)
+            }.getOrNull()
+        }
+        guessedFor = key
+        suggested = found
     }
 
     /** شاشة المراجعة المناسبة للوضع الحالي. */
@@ -137,6 +174,10 @@ object ScanSession {
         idScale = 1f
         frontMissing = false
         draftId = null
+        picked = null
+        touched = false
+        suggested = null
+        guessedFor = ""
         previews.evictAll()
         dir(ctx).deleteRecursively()
     }
@@ -272,6 +313,7 @@ object ScanSession {
         withContext(Dispatchers.IO) {
             PdfOps.imagesToPdf(ctx, jpgs.map { Uri.fromFile(it) }, out, PageFit.IMAGE) { _, _ -> }
         }
+        folder?.let { FileMeta.setFolder(listOf(out.name), it) }
         progress(1f)
         work.deleteRecursively()
         PublicFolder.syncAsync(ctx)
@@ -299,8 +341,7 @@ object ScanSession {
         val faces = idFaces(ctx, work, progress)
         val out = Library.newFile(ctx, name)
         withContext(Dispatchers.IO) { PdfTools.idCard(ctx, faces, out, idKind ?: IdKind.CARD, idScale) }
-        // تروح تصنيف "بطاقات" لوحدها (لو المستخدم ماشالوش)
-        if (FileMeta.IDS in FileMeta.folders()) FileMeta.setFolder(listOf(out.name), FileMeta.IDS)
+        folder?.let { FileMeta.setFolder(listOf(out.name), it) }
         progress(1f)
         work.deleteRecursively()
         PublicFolder.syncAsync(ctx)

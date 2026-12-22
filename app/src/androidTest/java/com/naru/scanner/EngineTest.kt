@@ -853,6 +853,54 @@ class EngineTest {
         ses.begin(ctx, null)
     }
 
+    /** اقتراح التصنيف: فاتورة وعقد بيتعرفوا، والباقي من غير اقتراح. */
+    @Test
+    fun categorySuggestion() {
+        fun cat(vararg lines: String): String? {
+            val f = TestUtil.textPdf(File(dir, "cat.pdf"), 1, *lines)
+            return com.naru.scanner.pdf.NameSuggest.category(texts(f)[0])
+        }
+        assertEquals("@receipts", cat("شركة النور للتجارة", "فاتورة ضريبية رقم 1043", "الإجمالي 1500 ريال"))
+        assertEquals("@receipts", cat("Blue Store", "RECEIPT", "Total 45.00"))
+        assertEquals("@contracts", cat("عقد إيجار شقة سكنية", "الطرف الأول أحمد محمد"))
+        assertEquals("@contracts", cat("Service Agreement", "between the two parties"))
+        assertNull(cat("عرض سعر لتوريد أجهزة", "شروط العقد والفاتورة لاحقا"))
+        assertNull(cat("ملزمة الفيزياء للصف الأول", "الحركة في خط مستقيم"))
+        assertNull(cat("اجتماع منعقد يوم الأحد", "تم مناقشة عقدة المشروع"))
+    }
+
+    /** صفحة متصورة مكتوب فيها فاتورة: بيقترح، واختيار المستخدم هو اللي بيمشي. */
+    @Test
+    fun scanFolderChoice() = runBlocking {
+        val meta = com.naru.scanner.data.FileMeta
+        meta.addReady()
+        val ses = com.naru.scanner.scan.ScanSession
+        ses.begin(ctx, null)
+        ses.clear(ctx)
+        val page = Bitmap.createBitmap(1240, 1754, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        android.graphics.Canvas(page).apply {
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 74f }
+            drawText("Tax Invoice", 120f, 220f, p)
+            p.textSize = 44f
+            drawText("Blue Store Trading Company", 120f, 340f, p)
+            drawText("Total amount 1500 dollars", 120f, 430f, p)
+        }
+        val f = TestUtil.saveJpeg(TestUtil.scenePhoto(page, 1800, 2400, floatArrayOf(0.1f, 0.1f, 0.9f, 0.1f, 0.9f, 0.9f, 0.1f, 0.9f), shadow = false), File(ses.dir(ctx), "inv.jpg"), 92)
+        ses.addFile(ctx, f, null)
+        assertNull(ses.folder)
+        ses.guessFolder(ctx)
+        log("scan folder guess ${ses.suggested}")
+        assertEquals("@receipts", ses.folder)
+        ses.pickFolder("@contracts")
+        val pdf = ses.savePdf(ctx, "folder-choice") { }
+        assertEquals("@contracts", meta.folder(pdf.name))
+        ses.pickFolder(null)
+        assertNull(ses.folder)
+        pdf.delete()
+        meta.forget(pdf.name)
+        ses.clear(ctx)
+    }
+
     /** المسودات: المسح بيتنقل من غير نسخ أو PDF، والتعديل بيرجع بكل عناصره. */
     @Test
     fun draftsRoundTrip() = runBlocking {
