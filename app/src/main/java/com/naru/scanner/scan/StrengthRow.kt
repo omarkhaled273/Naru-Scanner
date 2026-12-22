@@ -35,7 +35,7 @@ fun StrengthRow(value: Float, modifier: Modifier = Modifier, onDone: () -> Unit 
         )
         Text(
             "${(value * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Ltr), fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.End, modifier = Modifier.width(48.dp),
+            color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.End, modifier = Modifier.padding(start = 8.dp).width(46.dp),
         )
     }
 }
