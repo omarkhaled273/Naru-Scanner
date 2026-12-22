@@ -1055,9 +1055,9 @@ class EngineTest {
         val bytes = f.readBytes()
         meta.setFolder(listOf(f.name), "عقود")
         meta.setProgress(f.name, 2, 9)
-        assertEquals("عقود", meta.folder(f.name))
+        assertEquals("عقود", meta.label(meta.folder(f.name)!!))
         val ren = Library.rename(ctx, f, "ملف سري جديد")!!
-        assertEquals("عقود", meta.folder(ren.name))
+        assertEquals("عقود", meta.label(meta.folder(ren.name)!!))
         assertEquals(2, meta.progress(ren.name)!!.page)
 
         // السلة
@@ -1068,7 +1068,7 @@ class EngineTest {
         assertEquals(30, item.daysLeft())
         val back = trash.restore(ctx, item)!!
         assertArrayEquals(bytes, back.readBytes())
-        assertEquals("عقود", meta.folder(back.name))
+        assertEquals("عقود", meta.label(meta.folder(back.name)!!))
 
         // الخزنة
         val vault = com.naru.scanner.data.Vault

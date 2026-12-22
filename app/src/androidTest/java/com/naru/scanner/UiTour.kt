@@ -284,7 +284,6 @@ class UiTour {
             assertEquals(filesBefore, Library.list(ctx).size)
             assertEquals(1, com.naru.scanner.data.Drafts.list(ctx).size)
             back()
-            tap("المستندات")
             tag("drafts")
             pause(1200)
             shot("d02_drafts")

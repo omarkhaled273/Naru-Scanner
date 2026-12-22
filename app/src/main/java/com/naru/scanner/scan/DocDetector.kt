@@ -94,7 +94,7 @@ object DocDetector {
         if (r != null && r.score > 0.3f) return r.quad
         // مفيش حواف واضحة: التحديد العادي لو نسبته مظبوطة، وإلا إطار الكاميرا أضمن
         val f = c.firstOrNull() ?: return null
-        val sure = CardEdges.aspectError(f, bitmap.width, bitmap.height, aspect) < 0.08f && (guide != null || CardEdges.area(f) > 0.1f)
+        val sure = CardEdges.aspectError(f, bitmap.width, bitmap.height, aspect) < 0.15f && (guide != null || CardEdges.area(f) > 0.1f)
         return if (sure) f.shrink(0.018f) else null
     }
 

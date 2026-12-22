@@ -70,7 +70,7 @@ object CardEdges {
             if (guide != null && !near(r.quad, guide)) continue
             // النسبة لازم تطلع نسبة كارت
             val e = aspectError(r.quad, img.w, img.h, aspect)
-            val score = r.score * kotlin.math.exp(-(e / 0.11f) * (e / 0.11f))
+            val score = r.score * kotlin.math.exp(-(e / 0.17f) * (e / 0.17f))
             if (best == null || score > best.score) best = Result(r.quad, score)
         }
         return best
