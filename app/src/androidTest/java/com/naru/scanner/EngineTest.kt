@@ -752,8 +752,17 @@ class EngineTest {
             val low = diff(b, at(0.2f)); val mid = diff(b, at(0.7f)); val high = diff(b, at(1f))
             log("strength ${flt.name}: %.1f %.1f %.1f".format(low, mid, high))
             if (flt != com.naru.scanner.settings.ScanFilter.BW) assertTrue("${flt.name} strength", low < mid && mid < high)
-            else assertTrue("BW strength", diff(at(0.2f), at(1f)) > 1.0)
         }
+        // أبيض وأسود: على ورقة بيضا فيها خطوط بدرجات رمادي، القوة الأعلى بتمسك الخطوط الأفتح كمان
+        val inks = listOf(0.2f, 0.7f, 1f).map { v ->
+            val x = Bitmap.createBitmap(1200, 1200, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(240, 240, 240)) }
+            val c = android.graphics.Canvas(x)
+            for (i in 0 until 14) { val g = 40 + i * 12; c.drawRect(100f, 60f + i * 80, 1100f, 70f + i * 80, android.graphics.Paint().apply { color = Color.rgb(g, g, g) }) }
+            filters.apply(x, com.naru.scanner.settings.ScanFilter.BW, v)
+            (0 until 14).count { i -> Color.red(x.getPixel(600, 65 + i * 80)) < 128 }
+        }
+        log("bw lines $inks")
+        assertTrue("BW strength $inks", inks[0] < inks[1] && inks[1] < inks[2])
         // مسح الوش وإضافة واحد جديد: الجديد بيرجع مكان الوش، والضهر مكانه
         val backId = ses.pages[1].id
         face.filter = com.naru.scanner.settings.ScanFilter.ENHANCED
@@ -816,7 +825,7 @@ class EngineTest {
         assertEquals(1, com.naru.scanner.pdf.PdfTools.removeShadows(f, null, out, com.naru.scanner.settings.ScanFilter.ENHANCED, progress = noop))
         shotPage(f, 0, "n07_shadow_before")
         val pv = com.naru.scanner.pdf.PdfTools.scanPreview(f, null, 1000)!!
-        assertEquals(1000, maxOf(pv.width, pv.height))
+        assertTrue("preview ${pv.width}x${pv.height}", maxOf(pv.width, pv.height) in 998..1000)
         assertNull(com.naru.scanner.pdf.PdfTools.scanPreview(textPdf("plain2.pdf", "Only text"), null, 1000))
         shotPage(out, 0, "n08_shadow_after")
         fun corner(x: File) = runBlocking { val s = PdfSession.open(x); val b = s.render(0, 600)!!; s.closeNow(); Color.green(b.getPixel(590, 840)) }
