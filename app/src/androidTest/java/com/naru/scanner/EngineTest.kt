@@ -710,7 +710,7 @@ class EngineTest {
         // والمكتبات التانية بتقرا الكلمة بالترتيب الصح
         val std = PdfOps.open(arOut).use { PDFTextStripper().getText(it) }
         log("std stripper ar: " + std.trim().replace('\n', '|'))
-        assertTrue(com.naru.scanner.pdf.PdfText.fold(std).contains("سكنيه"))
+        assertTrue("copy order", com.naru.scanner.pdf.PdfText.fold(std).contains("شقه سكنيه"))
     }
 
     @Test

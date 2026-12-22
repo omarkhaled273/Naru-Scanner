@@ -222,8 +222,8 @@ object PdfTools {
                             if (bmp != null) {
                                 val t = engine.read(bmp, g.width, g.height)
                                 bmp.recycle()
-                                val w = t.lines.flatMap { PdfText.words(it) }
-                                if (w.isNotEmpty()) { TextLayer.write(doc, page, font, w); pages++; words += w.size }
+                                val w = t.lines.map { PdfText.words(it) }.filter { it.isNotEmpty() }
+                                if (w.isNotEmpty()) { TextLayer.write(doc, page, font, w); pages++; words += w.sumOf { it.size } }
                             }
                         }
                         progress(i + 1, n)

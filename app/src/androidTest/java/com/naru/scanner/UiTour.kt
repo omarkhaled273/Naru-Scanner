@@ -498,8 +498,7 @@ class UiTour {
             shot("x18_redacted")
             back(); back()
 
-            // النموذج
-            tap("المستندات")
+            // النموذج (رجعنا لتبويب المستندات)
             compose.onNodeWithTag("doc:Application form.pdf").performClick()
             pause()
             tap("المزيد")
@@ -515,7 +514,6 @@ class UiTour {
             back(); back()
 
             // السلة
-            tap("المستندات")
             longPress("doc:عقد إيجار.pdf")
             shot("x21_selection")
             tag("deleteSelected")

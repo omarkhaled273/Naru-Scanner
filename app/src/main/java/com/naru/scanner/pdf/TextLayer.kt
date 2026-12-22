@@ -45,23 +45,40 @@ object TextLayer {
 
     private fun PDFont.can(c: Char): Boolean = runCatching { encode(c.toString()); true }.getOrDefault(false)
 
-    fun write(doc: PDDocument, page: PDPage, font: PDFont, words: List<TextWord>) {
-        if (words.isEmpty()) return
+    /**
+     * كل سطر بيتكتب من شمال ليمين زي أي برنامج عادي، ومعاه المسافات بين الكلمات،
+     * عشان النسخ والبحث يطلعوا صح في Adobe و Chrome وغيرهم.
+     */
+    fun write(doc: PDDocument, page: PDPage, font: PDFont, lines: List<List<TextWord>>) {
+        if (lines.all { it.isEmpty() }) return
         val ok = HashMap<Char, Boolean>()
         PdfOps.overlay(doc, page) { cs, g ->
             cs.setRenderingMode(RenderingMode.NEITHER)
-            for (w in words) {
-                val s = visual(w.text).filter { c -> ok.getOrPut(c) { font.can(c) } }
-                if (s.isBlank() || w.w <= 0f || w.h <= 0f) continue
-                val size = (w.h * 0.8f).coerceIn(2f, 200f)
-                val tw = font.getStringWidth(s) / 1000f * size
-                if (tw <= 0f) continue
-                cs.beginText()
-                cs.setFont(font, size)
-                cs.setHorizontalScaling((100f * w.w / tw).coerceIn(5f, 900f))
-                cs.setTextMatrix(Matrix(1f, 0f, 0f, 1f, w.x, g.height - w.y - w.h * 0.8f))
-                cs.showText(s)
-                cs.endText()
+            for (line in lines) {
+                val sorted = line.filter { it.w > 0f && it.h > 0f }.sortedBy { it.x }
+                if (sorted.isEmpty()) continue
+                // خط أساس واحد للسطر كله
+                val h = sorted.map { it.h }.sorted()[sorted.size / 2]
+                val size = (h * 0.8f).coerceIn(2f, 200f)
+                val space = font.getStringWidth(" ") / 1000f * size
+                sorted.forEachIndexed { i, w ->
+                    val s = visual(w.text).filter { c -> ok.getOrPut(c) { font.can(c) } }
+                    if (s.isBlank()) return@forEachIndexed
+                    val tw = font.getStringWidth(s) / 1000f * size
+                    if (tw <= 0f) return@forEachIndexed
+                    val base = g.height - w.y - w.h * 0.8f
+                    cs.beginText()
+                    cs.setFont(font, size)
+                    cs.setHorizontalScaling((100f * w.w / tw).coerceIn(5f, 900f))
+                    cs.setTextMatrix(Matrix(1f, 0f, 0f, 1f, w.x, base))
+                    cs.showText(s)
+                    val next = sorted.getOrNull(i + 1)
+                    if (next != null && space > 0f) {
+                        cs.setHorizontalScaling((100f * (next.x - w.x - w.w) / space).coerceIn(10f, 900f))
+                        cs.showText(" ")
+                    }
+                    cs.endText()
+                }
             }
         }
     }

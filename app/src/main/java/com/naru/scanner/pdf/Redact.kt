@@ -69,8 +69,8 @@ object Redact {
     private fun burnPage(doc: PDDocument, page: PDPage, index: Int, session: PdfSession, list: List<Area>, font: Lazy<com.tom_roush.pdfbox.pdmodel.font.PDFont?>, hit: HashSet<COSBase>) {
         val g = PdfOps.geom(page)
         val words = runCatching { PdfText.page(doc, index) }.getOrNull()?.lines.orEmpty()
-            .flatMap { PdfText.words(it) }
-            .filter { w -> list.none { it.touches(w.x, w.y, w.w, w.h) } }
+            .map { l -> PdfText.words(l).filter { w -> list.none { it.touches(w.x, w.y, w.w, w.h) } } }
+            .filter { it.isNotEmpty() }
         val bmp = runBlocking { session.renderDpi(index, DPI, 16_000_000L) } ?: throw OutOfMemoryError()
         val c = Canvas(bmp)
         val kx = bmp.width / g.width
