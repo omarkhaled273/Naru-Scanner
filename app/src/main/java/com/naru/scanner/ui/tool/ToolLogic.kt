@@ -67,6 +67,7 @@ class ToolOptions(val tool: Tool) {
     var gridRepeat by mutableStateOf(false)
 
     var shadow by mutableStateOf(ScanFilter.ENHANCED)
+    var shadowStrength by mutableFloatStateOf(com.naru.scanner.scan.Filters.NORMAL)
     var ocrLang by mutableStateOf(OcrLang.BOTH)
 
     var splitMode by mutableStateOf(SplitMode.RANGES)
@@ -150,7 +151,7 @@ suspend fun execute(
         Tool.SHADOWS -> {
             src ?: throw UserError(s.needFile)
             val f = out(s.sufClean)
-            val n = PdfTools.removeShadows(src, password, f, o.shadow, progress)
+            val n = PdfTools.removeShadows(src, password, f, o.shadow, o.shadowStrength, progress)
             if (n == 0) ToolResult.Pdf(emptyList(), s.noScannedPages, title = s.noChange)
             else ToolResult.Pdf(listOf(f), s.rShadows(n))
         }

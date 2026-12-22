@@ -147,7 +147,7 @@ object ScanProcessor {
         val warped = warp(src, page.quad, page.focal, aspect = page.aspect)
         src.recycle()
         val rotated = rotate(warped, page.rotation)
-        Filters.apply(rotated, page.filter)
+        Filters.apply(rotated, page.filter, page.strength)
         return rotated
     }
 
@@ -161,13 +161,17 @@ object ScanProcessor {
 object Filters {
     private const val STRIP = 128
 
-    fun apply(b: Bitmap, f: ScanFilter) {
+    /** القوة العادية للفلتر (الشريط من 0 لـ 1): أقل منها أقرب للصورة الأصلية، وأكتر منها أقوى. */
+    const val NORMAL = 0.7f
+
+    fun apply(b: Bitmap, f: ScanFilter, strength: Float = NORMAL) {
+        val k = (strength / NORMAL).coerceIn(0f, 1f / NORMAL)
         when (f) {
             ScanFilter.ORIGINAL -> Unit
-            ScanFilter.ENHANCED -> document(b, gray = false, soft = true)
-            ScanFilter.DOCUMENT -> document(b, gray = false)
-            ScanFilter.GRAY -> document(b, gray = true)
-            ScanFilter.BW -> blackWhite(b)
+            ScanFilter.ENHANCED -> document(b, gray = false, soft = true, k = k)
+            ScanFilter.DOCUMENT -> document(b, gray = false, k = k)
+            ScanFilter.GRAY -> document(b, gray = true, k = k)
+            ScanFilter.BW -> blackWhite(b, k)
         }
     }
 
@@ -332,7 +336,9 @@ object Filters {
     }
 
     /** مستند: يشيل الضل ويخلي الورقة بيضا والكلام واضح (ألوان أو رمادي). */
-    private fun document(b: Bitmap, gray: Boolean, soft: Boolean = false) {
+    private fun document(b: Bitmap, gray: Boolean, soft: Boolean = false, k: Float = 1f) {
+        // k = 1 نتيجة الفلتر زي ما هي. غير كده بنمزج مع البكسل الأصلي (أو بنزوّد الفرق)
+        val mix = kotlin.math.abs(k - 1f) > 0.01f
         val bg = background(b, gray, if (soft) 0.52f else 0.6f)
         val lutA = if (soft) softLut else docLut
         val satK = if (soft) 1.12f else 1.2f
@@ -342,7 +348,7 @@ object Filters {
         val rows = Array(nch) { FloatArray(bg.w) }
         forEachStrip(b) { buf, y0, count ->
             for (ry in 0 until count) {
-                for (k in 0 until nch) rowBg(bg, k, y0 + ry, b.height, rows[k])
+                for (i in 0 until nch) rowBg(bg, i, y0 + ry, b.height, rows[i])
                 val base = ry * w
                 for (x in 0 until w) {
                     val c = buf[base + x]
@@ -351,7 +357,8 @@ object Filters {
                     val a1 = xm.x1[x]
                     if (gray) {
                         val bgv = rows[0][a0] * (1 - f) + rows[0][a1] * f
-                        val v = lutA[((lum(c) / bgv) * 1000f).toInt().coerceIn(0, 1200)]
+                        var v = lutA[((lum(c) / bgv) * 1000f).toInt().coerceIn(0, 1200)]
+                        if (mix) { val o = lum(c); v = clamp255(o + (v - o) * k) }
                         buf[base + x] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
                     } else {
                         val br = rows[0][a0] * (1 - f) + rows[0][a1] * f
@@ -361,8 +368,18 @@ object Filters {
                         val g = lutA[((((c shr 8) and 0xFF) / bgg) * 1000f).toInt().coerceIn(0, 1200)]
                         val bl = lutA[(((c and 0xFF) / bb) * 1000f).toInt().coerceIn(0, 1200)]
                         val m = (r + g + bl) / 3f
-                        buf[base + x] = (0xFF shl 24) or (clamp255(m + (r - m) * satK) shl 16) or
-                            (clamp255(m + (g - m) * satK) shl 8) or clamp255(m + (bl - m) * satK)
+                        var r1 = clamp255(m + (r - m) * satK)
+                        var g1 = clamp255(m + (g - m) * satK)
+                        var b1 = clamp255(m + (bl - m) * satK)
+                        if (mix) {
+                            val r0 = (c shr 16) and 0xFF
+                            val g0 = (c shr 8) and 0xFF
+                            val b0 = c and 0xFF
+                            r1 = clamp255(r0 + (r1 - r0) * k)
+                            g1 = clamp255(g0 + (g1 - g0) * k)
+                            b1 = clamp255(b0 + (b1 - b0) * k)
+                        }
+                        buf[base + x] = (0xFF shl 24) or (r1 shl 16) or (g1 shl 8) or b1
                     }
                 }
             }
@@ -370,12 +387,13 @@ object Filters {
     }
 
     /** أبيض وأسود نضيف بحواف ناعمة (مش مسنّنة). */
-    private fun blackWhite(b: Bitmap) {
+    private fun blackWhite(b: Bitmap, k: Float = 1f) {
         val bg = background(b, gray = true)
         val w = b.width
         val xm = XMap(w, bg.w)
         val row = FloatArray(bg.w)
-        val t = 0.72f
+        // القوة هنا = الحد بين الأبيض والأسود: أعلى يعني الكلام أتقل، وأقل يعني أخف
+        val t = (0.72f + (k - 1f) * 0.3f).coerceIn(0.42f, 0.86f)
         val e = 0.07f
         forEachStrip(b) { buf, y0, count ->
             for (ry in 0 until count) {

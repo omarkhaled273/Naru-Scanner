@@ -68,8 +68,9 @@ fun ToolOptionsUI(tool: Tool, o: ToolOptions) {
             NameField(o, s.fileNameOpt)
         }
 
-        Tool.SHADOWS -> SectionCard(s.level) {
-            ChoiceChips(listOf(ScanFilter.ENHANCED to s.fEnhanced, ScanFilter.DOCUMENT to s.strong, ScanFilter.BW to s.fBW), o.shadow) { o.shadow = it }
+        Tool.SHADOWS -> SectionCard(s.look) {
+            ChoiceChips(listOf(ScanFilter.ENHANCED to s.fEnhanced, ScanFilter.DOCUMENT to s.fDocument, ScanFilter.BW to s.fBW), o.shadow) { o.shadow = it }
+            com.naru.scanner.scan.StrengthRow(o.shadowStrength) { o.shadowStrength = Math.round(it * 20) / 20f }
             Hint(s.shadowsHint)
         }
 

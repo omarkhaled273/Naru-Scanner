@@ -22,6 +22,14 @@ data class Quad(val tl: PointF, val tr: PointF, val br: PointF, val bl: PointF) 
     fun maxDelta(o: Quad): Float =
         points.zip(o.points).maxOf { (a, b) -> max(abs(a.x - b.x), abs(a.y - b.y)) }
 
+    /** يقرّب الأركان من المركز بنسبة صغيرة. */
+    fun shrink(f: Float): Quad {
+        val cx = points.sumOf { it.x.toDouble() }.toFloat() / 4f
+        val cy = points.sumOf { it.y.toDouble() }.toFloat() / 4f
+        fun m(p: PointF) = PointF(cx + (p.x - cx) * (1f - f), cy + (p.y - cy) * (1f - f))
+        return Quad(m(tl), m(tr), m(br), m(bl))
+    }
+
     fun copyPoints(): Quad = Quad(PointF(tl.x, tl.y), PointF(tr.x, tr.y), PointF(br.x, br.y), PointF(bl.x, bl.y))
 
     companion object {

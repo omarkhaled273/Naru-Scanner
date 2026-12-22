@@ -159,7 +159,7 @@ object PdfTools {
     // ───────────────────────── إزالة الظلال ─────────────────────────
 
     /** بينضّف صورة كل صفحة ممسوحة (ضل، إضاءة مش متساوية). بيرجع عدد الصفحات اللي اتنضفت. */
-    fun removeShadows(src: File, password: String?, out: File, filter: ScanFilter, progress: Progress): Int {
+    fun removeShadows(src: File, password: String?, out: File, filter: ScanFilter, strength: Float = Filters.NORMAL, progress: Progress): Int {
         var cleaned = 0
         PdfOps.open(src, password).use { doc ->
             val done = IdentityHashMap<COSBase, PDImageXObject>()
@@ -168,7 +168,7 @@ object PdfTools {
                 val best = biggest(doc.getPage(i).resources, 0)
                 if (best != null) {
                     val (res, name, x) = best
-                    val repl = done.getOrPut(x.cosObject) { clean(doc, x, filter) ?: x }
+                    val repl = done.getOrPut(x.cosObject) { clean(doc, x, filter, strength) ?: x }
                     if (repl !== x) { res.put(name, repl); cleaned++ }
                 }
                 progress(i + 1, n)
@@ -193,10 +193,10 @@ object PdfTools {
         return best
     }
 
-    private fun clean(doc: PDDocument, x: PDImageXObject, filter: ScanFilter): PDImageXObject? {
+    private fun clean(doc: PDDocument, x: PDImageXObject, filter: ScanFilter, strength: Float): PDImageXObject? {
         val raw = runCatching { x.image }.getOrNull() ?: return null
         val b = ScanProcessor.ensureMutable(raw)
-        Filters.apply(b, filter)
+        Filters.apply(b, filter, strength)
         return try { JPEGFactory.createFromImage(doc, b, 0.92f) } finally { b.recycle() }
     }
 

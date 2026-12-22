@@ -215,6 +215,11 @@ fun ReviewScreen(nav: NavHostController) {
                 } else {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp, bottom = 4.dp)) {
                         if (current != null) FilterStrip(current, applyAll)
+                        if (current != null && current.filter != ScanFilter.ORIGINAL) {
+                            StrengthRow(current.strength, onDone = { Prefs.filterStrength = current.strength }) { v ->
+                                if (applyAll) pages.forEach { it.strength = v } else current.strength = v
+                            }
+                        }
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -484,7 +489,7 @@ private fun FilterStrip(page: ScanPage, applyAll: Boolean) {
     ) {
         items(ScanFilter.entries.toList(), key = { it.name }) { f ->
             val sel = page.filter == f
-            val thumb by produceState<Bitmap?>(null, page.id, page.version, page.rotation, f) {
+            val thumb by produceState<Bitmap?>(null, page.key(f)) {
                 value = ScanSession.preview(ctx, page, 200, f)
             }
             val border by animateColorAsState(if (sel) MaterialTheme.colorScheme.primary else Color.Transparent, label = "fb")

@@ -737,6 +737,44 @@ class EngineTest {
         assertEquals(242.6f, slots[0][2], 0.5f)
         assertEquals(153f, slots[0][3], 0.5f)
         pdf.delete()
+        // قوة الفلتر: كل ما تزيد الصورة تبعد عن الأصل، وعند 70% نفس الفلتر العادي
+        val ses = com.naru.scanner.scan.ScanSession
+        val face = ses.pages[0]
+        val filters = com.naru.scanner.scan.Filters
+        for (flt in com.naru.scanner.settings.ScanFilter.entries.drop(1)) {
+            fun at(v: Float): Bitmap { val x = b.copy(Bitmap.Config.ARGB_8888, true); filters.apply(x, flt, v); return x }
+            fun diff(x: Bitmap, y: Bitmap): Double {
+                var d = 0L; var n = 0
+                for (yy in 0 until x.height step 23) for (xx in 0 until x.width step 23) { d += kotlin.math.abs(Color.green(x.getPixel(xx, yy)) - Color.green(y.getPixel(xx, yy))); n++ }
+                return d.toDouble() / n
+            }
+            val low = diff(b, at(0.2f)); val mid = diff(b, at(0.7f)); val high = diff(b, at(1f))
+            log("strength ${flt.name}: %.1f %.1f %.1f".format(low, mid, high))
+            if (flt != com.naru.scanner.settings.ScanFilter.BW) assertTrue("${flt.name} strength", low < mid && mid < high)
+            else assertTrue("BW strength", diff(at(0.2f), at(1f)) > 1.0)
+        }
+        // مسح الوش وإضافة واحد جديد: الجديد بيرجع مكان الوش، والضهر مكانه
+        val backId = ses.pages[1].id
+        face.filter = com.naru.scanner.settings.ScanFilter.ENHANCED
+        ses.pages[1].filter = com.naru.scanner.settings.ScanFilter.ENHANCED
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { ses.removeFace(face) }
+        assertTrue(ses.frontMissing)
+        assertEquals(backId, ses.pages.single().id)
+        val again = File(ses.dir(ctx), "id_again.jpg")
+        TestUtil.saveJpeg(TestUtil.scenePhoto(TestUtil.card(true), 2250, 3000, floatArrayOf(0.12f, 0.36f, 0.87f, 0.34f, 0.90f, 0.68f, 0.10f, 0.67f)), again, 92)
+        ses.addFile(ctx, again, null)
+        assertFalse(ses.frontMissing)
+        assertEquals(2, ses.pages.size)
+        assertEquals(backId, ses.pages[1].id)
+        assertEquals(com.naru.scanner.settings.ScanFilter.ENHANCED, ses.pages[0].filter)
+        // حفظ كصور
+        val sheet = ses.saveIdSheet(ctx, "id-img") { }
+        assertEquals(1, sheet.size)
+        val two = ses.saveIdFaces(ctx, "id-img", listOf("الوش", "الضهر")) { }
+        assertEquals(2, two.size)
+        assertTrue(two.all { it.length() > 20_000 })
+        val one = android.graphics.BitmapFactory.decodeFile(two[0].path)
+        assertEquals(1.586f, one.width.toFloat() / one.height, 0.02f)
         com.naru.scanner.scan.ScanSession.begin(ctx, null)
 
         val imgs = (1..3).map { i -> Uri.fromFile(TestUtil.saveJpeg(TestUtil.page("P$i", Color.rgb(60 * i, 80, 160), w = if (i == 2) 1600 else 1000, h = 1300), File(dir, "ph$i.jpg"))) }
@@ -765,14 +803,14 @@ class EngineTest {
         val f = File(dir, "sh.pdf")
         PdfOps.imagesToPdf(ctx, listOf(Uri.fromFile(img)), f, PageFit.IMAGE, noop)
         val out = File(dir, "sh_out.pdf")
-        assertEquals(1, com.naru.scanner.pdf.PdfTools.removeShadows(f, null, out, com.naru.scanner.settings.ScanFilter.ENHANCED, noop))
+        assertEquals(1, com.naru.scanner.pdf.PdfTools.removeShadows(f, null, out, com.naru.scanner.settings.ScanFilter.ENHANCED, progress = noop))
         shotPage(f, 0, "n07_shadow_before")
         shotPage(out, 0, "n08_shadow_after")
         fun corner(x: File) = runBlocking { val s = PdfSession.open(x); val b = s.render(0, 600)!!; s.closeNow(); Color.green(b.getPixel(590, 840)) }
         log("shadow corner ${corner(f)} -> ${corner(out)}")
         assertTrue(corner(out) > corner(f) + 40)
         // ملف نص بس: مايتلمسش
-        assertEquals(0, com.naru.scanner.pdf.PdfTools.removeShadows(textPdf("plain.pdf", "Only text"), null, File(dir, "x.pdf"), com.naru.scanner.settings.ScanFilter.ENHANCED, noop))
+        assertEquals(0, com.naru.scanner.pdf.PdfTools.removeShadows(textPdf("plain.pdf", "Only text"), null, File(dir, "x.pdf"), com.naru.scanner.settings.ScanFilter.ENHANCED, progress = noop))
     }
 
     @Test

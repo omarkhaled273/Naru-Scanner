@@ -33,10 +33,16 @@ class ScanPage(val id: Long, val file: File, quad: Quad, val detected: Boolean, 
     var rotation by mutableIntStateOf(0)
     var filter by mutableStateOf(Prefs.defaultFilter)
 
+    /** قوة الفلتر من 0 لـ 1 (بخطوات 5%). */
+    private var strengthStep by mutableIntStateOf(Math.round(Prefs.filterStrength * 20))
+    var strength: Float
+        get() = strengthStep / 20f
+        set(v) { strengthStep = Math.round(v.coerceIn(0f, 1f) * 20) }
+
     /** بيزيد مع أي تغيير في القص/اللف عشان المعاينة تتحدث. */
     var version by mutableIntStateOf(0)
 
-    fun key(f: ScanFilter = filter) = "$id-$version-$rotation-${f.name}"
+    fun key(f: ScanFilter = filter) = "$id-$version-$rotation-${f.name}" + if (f == ScanFilter.ORIGINAL) "" else "-$strengthStep"
 }
 
 /** جلسة المسح الحالية (الصفحات اللي اتصورت لحد دلوقتي). */
@@ -52,6 +58,9 @@ object ScanSession {
 
     /** وضع البطاقة (وش وضهر على ورقة A4). null = مسح عادي. */
     var idKind by mutableStateOf<IdKind?>(null)
+
+    /** البطاقة: وش اتمسح والضهر لسه موجود (المكان الأول فاضي). */
+    var frontMissing by mutableStateOf(false)
 
     /** 1 = الحجم الحقيقي. */
     var idScale by mutableFloatStateOf(1f)
@@ -79,6 +88,7 @@ object ScanSession {
         retakeId = null
         docName = ""
         idScale = 1f
+        frontMissing = false
         previews.evictAll()
         dir(ctx).deleteRecursively()
     }
@@ -97,14 +107,16 @@ object ScanSession {
             val k = idKind
             val d = bmp?.let { if (k != null) DocDetector.detectCard(it, k.aspect) else DocDetector.detect(it, 1024) }
             bmp?.recycle()
-            d
+            // البطاقة: بنقص شعرة من الأطراف عشان خط الترابيزة أو الضل مايبانش على الحافة (الأركان مدوّرة أصلاً)
+            if (k != null && d != null) d.shrink(0.018f) else d
         }
         val fr = if (focal > 0f) focal else exifFocal(f)
         val kind = idKind
         val page = ScanPage(nextId++, f, q ?: hint ?: Quad.inset(0.03f), detected = q != null || hint != null, focal = fr, aspect = kind?.aspect ?: 0f)
         if (kind != null) {
             // ألوان البطاقة زي ما هي، ولو اتصورت واقفة بننيّمها
-            page.filter = ScanFilter.ORIGINAL
+            page.filter = pages.firstOrNull()?.filter ?: ScanFilter.ORIGINAL
+            page.strength = pages.firstOrNull()?.strength ?: Filters.NORMAL
             val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeFile(f.absolutePath, o)
             val turned = runCatching { androidx.exifinterface.media.ExifInterface(f.absolutePath).getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1) in 5..8
@@ -116,8 +128,12 @@ object ScanSession {
             val retake = retakeId?.let { id -> pages.indexOfFirst { it.id == id } } ?: -1
             if (retake >= 0) {
                 page.filter = pages[retake].filter
+                page.strength = pages[retake].strength
                 pages[retake] = page
                 retakeId = null
+            } else if (frontMissing && kind != null) {
+                pages.add(0, page)
+                frontMissing = false
             } else {
                 pages.add(page)
             }
@@ -131,13 +147,37 @@ object ScanSession {
         addFile(ctx, f, null)
     }
 
+    /** معاينة بالفلتر من الصفحة المقصوصة الجاهزة (من غير فك وقص من الأول). */
+    private fun fromBase(page: ScanPage, maxSide: Int, filter: ScanFilter): Bitmap? {
+        if (filter == ScanFilter.ORIGINAL) return null
+        val base = previews.get(page.key(ScanFilter.ORIGINAL) + "@" + maxSide) ?: return null
+        val b = base.copy(Bitmap.Config.ARGB_8888, true) ?: return null
+        Filters.apply(b, filter, page.strength)
+        return b
+    }
+
+    /** يمسح وش من البطاقة، والتاني بيفضل في مكانه. */
+    fun removeFace(page: ScanPage) {
+        val i = pages.indexOf(page)
+        if (i < 0) return
+        val wasFront = i == 0 && !frontMissing
+        pages.removeAt(i)
+        frontMissing = wasFront && pages.isNotEmpty()
+        if (retakeId == page.id) retakeId = null
+    }
+
+    /** تبديل الوش والضهر. */
+    fun swapFaces() {
+        if (pages.size == 2) pages.add(pages.removeAt(0)) else if (pages.size == 1) frontMissing = !frontMissing
+    }
+
     /** معاينة الصفحة بالفلتر (بتتخزن مؤقتاً). */
     suspend fun preview(ctx: Context, page: ScanPage, maxSide: Int, filter: ScanFilter = page.filter): Bitmap? {
         val key = page.key(filter) + "@" + maxSide
         previews.get(key)?.let { return it }
         return withContext(Dispatchers.Default) {
             cpu.withLock {
-                previews.get(key) ?: run {
+                previews.get(key) ?: fromBase(page, maxSide, filter)?.also { previews.put(key, it) } ?: run {
                     // الورقة بتبقى جزء من الصورة، فبنفك أكبر شوية عشان الصفحة نفسها تطلع بالدقة المطلوبة
                     val src = ScanProcessor.decode(ctx, page.file, (maxSide * 1.35f).toInt().coerceAtMost(4200)) ?: return@run null
                     var warped = ScanProcessor.warp(src, page.quad, page.focal, aspect = page.aspect)
@@ -150,7 +190,11 @@ object ScanSession {
                         warped = sc
                     }
                     val rotated = ScanProcessor.rotate(warped, page.rotation)
-                    Filters.apply(rotated, filter)
+                    // بنحتفظ بالصفحة من غير فلتر عشان تغيير الفلتر أو القوة يبقى لحظي
+                    if (filter != ScanFilter.ORIGINAL && maxSide <= 2000) {
+                        rotated.copy(Bitmap.Config.ARGB_8888, false)?.let { previews.put(page.key(ScanFilter.ORIGINAL) + "@" + maxSide, it) }
+                    }
+                    Filters.apply(rotated, filter, page.strength)
                     previews.put(key, rotated)
                     rotated
                 }
@@ -211,8 +255,16 @@ object ScanSession {
         out
     }
 
-    /** ورقة A4 بالبطاقة كصورة في المعرض (300 DPI). */
-    suspend fun saveIdImage(ctx: Context, folder: String, progress: (Float) -> Unit) = withContext(Dispatchers.Default) {
+    /** نسخ للمشاركة بعد الحفظ في المعرض. */
+    private fun shareDir(ctx: Context) = File(Library.workDir(ctx), "share").also { it.deleteRecursively(); it.mkdirs() }
+
+    private suspend fun toGallery(ctx: Context, b: Bitmap, file: File, folder: String) = withContext(Dispatchers.IO) {
+        ScanProcessor.saveJpeg(b, file, 95)
+        MediaSaver.save(ctx, folder, file.name, "image/jpeg") { o -> file.inputStream().use { it.copyTo(o) } }
+    }
+
+    /** ورقة A4 بالبطاقة كصورة واحدة في المعرض (300 DPI). */
+    suspend fun saveIdSheet(ctx: Context, folder: String, progress: (Float) -> Unit): List<File> = withContext(Dispatchers.Default) {
         val work = File(dir(ctx), "out").also { it.deleteRecursively(); it.mkdirs() }
         val faces = idFaces(ctx, work, progress).mapNotNull { ScanProcessor.decode(ctx, it, 3600) }
         val kind = idKind ?: IdKind.CARD
@@ -235,12 +287,37 @@ object ScanSession {
             faces[i].recycle()
         }
         val out = com.naru.scanner.pdf.Branding.stamp(sheet)
-        withContext(Dispatchers.IO) {
-            MediaSaver.save(ctx, folder, "id_" + System.currentTimeMillis() + ".jpg", "image/jpeg") { out.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-        }
+        val f = File(shareDir(ctx), Library.sanitize(folder) + " A4.jpg")
+        toGallery(ctx, out, f, folder)
         out.recycle()
         work.deleteRecursively()
         progress(1f)
+        listOf(f)
+    }
+
+    /** كل وش صورة لوحده في المعرض. names = اسم كل وش. */
+    suspend fun saveIdFaces(ctx: Context, folder: String, names: List<String>, progress: (Float) -> Unit): List<File> = withContext(Dispatchers.Default) {
+        val work = File(dir(ctx), "out").also { it.deleteRecursively(); it.mkdirs() }
+        val share = shareDir(ctx)
+        val out = idFaces(ctx, work, progress).mapIndexedNotNull { i, src ->
+            val b = ScanProcessor.decode(ctx, src, 3600) ?: return@mapIndexedNotNull null
+            // علامة النسخة المجانية بتتحط في شريط أبيض تحت الكارت، مش على بيانات البطاقة
+            val pic = if (!com.naru.scanner.pdf.Branding.enabled) b else {
+                val strip = (minOf(b.width, b.height) * 0.11f).toInt()
+                val x = Bitmap.createBitmap(b.width, b.height + strip, Bitmap.Config.ARGB_8888)
+                x.eraseColor(android.graphics.Color.WHITE)
+                android.graphics.Canvas(x).drawBitmap(b, 0f, 0f, null)
+                b.recycle()
+                com.naru.scanner.pdf.Branding.stamp(x)
+            }
+            val f = File(share, Library.sanitize(folder + " - " + (names.getOrNull(i) ?: "${i + 1}")) + ".jpg")
+            toGallery(ctx, pic, f, folder)
+            pic.recycle()
+            f
+        }
+        work.deleteRecursively()
+        progress(1f)
+        out
     }
 
     /** بيحفظ الصفحات كصور JPEG في المعرض. */

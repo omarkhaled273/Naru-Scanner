@@ -446,7 +446,8 @@ private fun CameraContent(nav: NavHostController) {
         }
 
         // حالة الاكتشاف
-        val front = pages.isEmpty() || (ScanSession.retakeId != null && pages.firstOrNull()?.id == ScanSession.retakeId)
+        val again = ScanSession.retakeId?.let { id -> pages.indexOfFirst { it.id == id } } ?: -1
+        val front = if (again >= 0) again == 0 && !ScanSession.frontMissing else pages.isEmpty() || ScanSession.frontMissing
         val status = when {
             busy -> s.capturing
             idFull -> s.idReady

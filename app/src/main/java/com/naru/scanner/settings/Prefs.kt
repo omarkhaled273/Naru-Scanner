@@ -103,6 +103,11 @@ object Prefs {
         get() = _grid.value
         set(v) = put(_grid, "grid", v)
 
+    /** قوة الفلتر اللي المستخدم اختارها آخر مرة (0.7 = العادي). */
+    var filterStrength: Float
+        get() = getFloat("filterStrength", 0.7f)
+        set(v) = putFloat("filterStrength", v)
+
     /** الأخيرة في الرئيسية: كروت عرضية بدل الشبكة. */
     var homeList: Boolean
         get() = _homeList.value
