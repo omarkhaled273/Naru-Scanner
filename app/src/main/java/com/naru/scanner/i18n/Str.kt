@@ -682,6 +682,8 @@ class Str(val ar: Boolean) {
     val newCopySub = t("الملف الأصلي بيفضل زي ما هو", "The original file stays as it is")
     val replaceOriginalSub = t("التعديلات بتتحفظ على نفس الملف", "Your changes are saved into the same file")
     val drafts = t("المسودات", "Drafts")
+    val folderEmpty = t("مفيش ملفات هنا لسه", "Nothing here yet")
+    val folderEmptyBody = t("من قائمة أي ملف اختار «نقل لفولدر».", "Open any file’s menu and choose “Move to folder”.")
     val draft = t("مسودة", "Draft")
     val saveDraft = t("حفظ كمسودة", "Save as draft")
     val saveDraftSub = t("تكمّل عليها بعدين، من غير ما يتعمل ملف PDF", "Finish it later, no PDF file is created")

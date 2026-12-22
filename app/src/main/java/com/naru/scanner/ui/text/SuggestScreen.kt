@@ -89,7 +89,7 @@ fun SuggestScreen(nav: NavHostController, file: File) {
         val r = NameSuggest.suggest(page, s.ar)
         found = r
         r.names.firstOrNull()?.let { name = it }
-        if (folder == null) folder = r.folder
+        if (folder == null) folder = r.folder?.let { FileMeta.canonical(it) }
     }
 
     fun save() {
@@ -148,7 +148,7 @@ fun SuggestScreen(nav: NavHostController, file: File) {
             SectionCard(s.folder) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.primary)
-                    Text(folder ?: s.noFolder, Modifier.weight(1f).padding(horizontal = 10.dp), fontWeight = FontWeight.SemiBold)
+                    Text(folder?.let { FileMeta.label(it) } ?: s.noFolder, Modifier.weight(1f).padding(horizontal = 10.dp), fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = { picking = true }) { Text(s.change) }
                 }
             }

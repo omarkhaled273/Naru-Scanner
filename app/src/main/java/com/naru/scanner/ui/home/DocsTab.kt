@@ -216,7 +216,7 @@ fun DocsTab(
                 }
             }
             shown.isEmpty() -> Box(Modifier.fillMaxSize().padding(bottom = 110.dp), contentAlignment = Alignment.Center) {
-                Text(s.noResults, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (query.isBlank() && folder != null) EmptyState(s.folderEmpty, s.folderEmptyBody) else Text(s.noResults, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             grid -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
@@ -275,7 +275,7 @@ private fun FolderChips(folders: List<String>, current: String?, docs: List<File
         }
         items(folders, key = { "f:$it" }) { f ->
             Box {
-                Chip(f, counts[f] ?: 0, current == f, onLong = { menuFor = f }) { onPick(if (current == f) null else f) }
+                Chip(FileMeta.label(f), counts[f] ?: 0, current == f, onLong = { menuFor = f }) { onPick(if (current == f) null else f) }
                 DropdownMenu(expanded = menuFor == f, onDismissRequest = { menuFor = null }) {
                     MenuItem(s.renameFolder, Icons.Outlined.Edit) { menuFor = null; renaming = f }
                     MenuItem(s.deleteFolder, Icons.Outlined.Delete, MaterialTheme.colorScheme.error) { menuFor = null; deleting = f }
@@ -291,7 +291,7 @@ private fun FolderChips(folders: List<String>, current: String?, docs: List<File
     }
     if (creating) TextInputDialog(title = s.newFolder, label = s.folderName, onConfirm = { creating = false; FileMeta.addFolder(it.trim()) }, onDismiss = { creating = false })
     renaming?.let { f ->
-        TextInputDialog(title = s.renameFolder, initial = f, label = s.folderName, onConfirm = { renaming = null; FileMeta.renameFolder(f, it); if (current == f) onPick(it.trim()) }, onDismiss = { renaming = null })
+        TextInputDialog(title = s.renameFolder, initial = FileMeta.label(f), label = s.folderName, onConfirm = { renaming = null; FileMeta.renameFolder(f, it); if (current == f) onPick(FileMeta.canonical(it).ifEmpty { f }) }, onDismiss = { renaming = null })
     }
     deleting?.let { f ->
         ConfirmDialog(title = s.deleteFolder, text = s.deleteFolderBody, confirm = s.delete, destructive = true, onConfirm = { deleting = null; FileMeta.deleteFolder(f); onPick(null) }, onDismiss = { deleting = null })
@@ -308,8 +308,8 @@ private fun Chip(label: String, count: Int, on: Boolean, onLong: (() -> Unit)?, 
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = if (on) cs.onPrimary else cs.primary); HGap(6) }
         Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimary else cs.onSurface, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-        HGap(6)
-        Text("$count", style = MaterialTheme.typography.labelMedium, color = (if (on) cs.onPrimary else cs.onSurfaceVariant).copy(alpha = 0.8f))
+        if (count > 0) HGap(6)
+        if (count > 0) Text("$count", style = MaterialTheme.typography.labelMedium, color = (if (on) cs.onPrimary else cs.onSurfaceVariant).copy(alpha = 0.8f))
     }
 }
 
@@ -330,7 +330,7 @@ fun DocRow(
     var locked by remember { mutableStateOf(false) }
     val bg by animateColorAsState(if (selected) cs.primary.copy(alpha = 0.16f) else cs.surfaceContainer, label = "selbg")
     val read = remember(f.name, FileMeta.version) { FileMeta.progress(f.name) }
-    val folder = remember(f.name, FileMeta.version) { FileMeta.folder(f.name) }
+    val folder = remember(f.name, FileMeta.version) { FileMeta.folder(f.name) }?.let { FileMeta.label(it) }
     Row(
         modifier
             .padding(horizontal = 16.dp, vertical = 5.dp)

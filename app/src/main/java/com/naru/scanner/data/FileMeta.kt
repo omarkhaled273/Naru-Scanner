@@ -24,6 +24,7 @@ object FileMeta {
         val f = File(ctx.filesDir, "file_meta.json")
         store = f
         root = runCatching { JSONObject(f.readText()) }.getOrDefault(JSONObject())
+        if (!root.optBoolean("ready")) addReady()
     }
 
     private fun files(): JSONObject = root.optJSONObject("files") ?: JSONObject().also { root.put("files", it) }
@@ -75,6 +76,32 @@ object FileMeta {
         return on
     }
 
+    // ───── التصنيفات الجاهزة ─────
+
+    const val IDS = "@ids"
+
+    /** متخزنة بمفتاح ثابت عشان الاسم يتغيّر مع لغة البرنامج. المستخدم يقدر يغيّر اسمها أو يشيلها زي أي فولدر. */
+    private val READY = linkedMapOf(
+        "@receipts" to listOf("فواتير", "Receipts", "Invoices"), "@contracts" to listOf("عقود", "Contracts"),
+        IDS to listOf("بطاقات", "IDs", "هوية", "ID"), "@notes" to listOf("ملاحظات", "Notes"),
+    )
+
+    /** الاسم اللي بيبان للمستخدم. */
+    fun label(folder: String): String = READY[folder]?.let { if (com.naru.scanner.settings.Prefs.isArabic) it[0] else it[1] } ?: folder
+
+    /** لو كتب اسم تصنيف جاهز (عربي أو إنجليزي) يبقى هو نفسه مش فولدر تاني. */
+    fun canonical(name: String): String {
+        val n = name.trim()
+        return READY.entries.firstOrNull { (_, l) -> l.any { it.equals(n, ignoreCase = true) } }?.key ?: n
+    }
+
+    /** أول مرة: بنضيف الجاهزين، وأي فولدر قديم بنفس الاسم بيبقى هو. */
+    fun addReady() {
+        for (k in files().keys().asSequence().toList()) files().optJSONObject(k)?.let { o -> o.optString("f").takeIf { it.isNotEmpty() }?.let { o.put("f", canonical(it)) } }
+        root.put("ready", true)
+        setFolders(READY.keys.toList() + folders().map { canonical(it) })
+    }
+
     // ───── الفولدرات ─────
 
     fun folder(name: String): String? = entry(name)?.optString("f")?.takeIf { it.isNotEmpty() }
@@ -91,15 +118,16 @@ object FileMeta {
         save()
     }
 
-    fun addFolder(folder: String) { if (folder.isNotBlank() && folder !in folders()) setFolders(folders() + folder.trim()) }
+    fun addFolder(folder: String) { val f = canonical(folder); if (f.isNotEmpty() && f !in folders()) setFolders(folders() + f) }
 
-    fun setFolder(names: List<String>, folder: String?) {
+    fun setFolder(names: List<String>, to: String?) {
+        val folder = to?.let { canonical(it) }?.takeIf { it.isNotEmpty() }
         if (folder != null) addFolder(folder)
         names.forEach { n -> edit(n) { if (folder == null) it.remove("f") else it.put("f", folder) } }
     }
 
     fun renameFolder(old: String, new: String) {
-        val clean = new.trim()
+        val clean = canonical(new)
         if (clean.isEmpty() || clean == old) return
         files().keys().asSequence().toList().forEach { n -> if (folder(n) == old) files().optJSONObject(n)?.put("f", clean) }
         setFolders(folders().map { if (it == old) clean else it })

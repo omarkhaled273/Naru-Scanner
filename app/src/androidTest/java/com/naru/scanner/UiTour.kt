@@ -453,7 +453,9 @@ class UiTour {
             "عقد إيجار شقة سكنية", "تاريخ العقد: 15/03/2026", "Contract No: 2026-17 total 1500 SAR", "الطرف الأول أحمد محمد", "الطرف الثاني شركة النور", "مدة العقد سنة واحدة",
         )
         TestUtil.formPdf(Library.newFile(ctx, "Application form")).setLastModified(System.currentTimeMillis() - 7_200_000L)
+        com.naru.scanner.data.FileMeta.addReady()
         com.naru.scanner.data.FileMeta.setFolder(listOf("فاتورة كهرباء.pdf"), "فواتير")
+        assertEquals(listOf("فواتير", "عقود", "بطاقات", "ملاحظات"), com.naru.scanner.data.FileMeta.folders().map { com.naru.scanner.data.FileMeta.label(it) })
         com.naru.scanner.data.FileMeta.setProgress("ملزمة فيزياء.pdf", 2, 5)
         inst.uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.CAMERA)
         Prefs.lang = Lang.AR
@@ -639,6 +641,7 @@ class UiTour {
             tap("ملف PDF")
             pause(6000)
             shot("x31_id_saved")
+            assertEquals(1, Library.list(ctx).count { com.naru.scanner.data.FileMeta.folder(it.name) == com.naru.scanner.data.FileMeta.IDS })
             tap("المزيد")
             sheetTap("إزالة الظلال")
             pause(2500)

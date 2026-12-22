@@ -52,7 +52,7 @@ fun FolderDialog(current: String?, onPick: (String?) -> Unit, onDismiss: () -> U
         text = {
             Column {
                 LazyColumn(Modifier.heightIn(max = 340.dp)) {
-                    items(FileMeta.folders()) { f -> Line(f, Icons.Outlined.Folder, f == current) { onPick(f) } }
+                    items(FileMeta.folders()) { f -> Line(FileMeta.label(f), Icons.Outlined.Folder, f == current) { onPick(f) } }
                     item { Line(s.noFolder, Icons.Outlined.FolderOff, current == null) { onPick(null) } }
                 }
                 Line(s.newFolder, Icons.Outlined.CreateNewFolder, false, accent = true) { creating = true }

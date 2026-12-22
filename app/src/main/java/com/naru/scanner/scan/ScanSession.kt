@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.naru.scanner.data.Drafts
+import com.naru.scanner.data.FileMeta
 import com.naru.scanner.data.Library
 import com.naru.scanner.data.PublicFolder
 import com.naru.scanner.pdf.IdKind
@@ -298,6 +299,8 @@ object ScanSession {
         val faces = idFaces(ctx, work, progress)
         val out = Library.newFile(ctx, name)
         withContext(Dispatchers.IO) { PdfTools.idCard(ctx, faces, out, idKind ?: IdKind.CARD, idScale) }
+        // تروح تصنيف "بطاقات" لوحدها (لو المستخدم ماشالوش)
+        if (FileMeta.IDS in FileMeta.folders()) FileMeta.setFolder(listOf(out.name), FileMeta.IDS)
         progress(1f)
         work.deleteRecursively()
         PublicFolder.syncAsync(ctx)
