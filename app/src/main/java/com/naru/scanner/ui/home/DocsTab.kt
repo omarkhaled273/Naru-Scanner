@@ -223,7 +223,7 @@ fun DocsTab(
                     }
                 }
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 130.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize().testTag("docsList"), state = listState, contentPadding = PaddingValues(bottom = 130.dp)) {
                 itemsIndexed(shown, key = { _, f -> f.absolutePath + f.lastModified() }) { i, f ->
                     DocRow(
                         f, actions, Modifier.animateItemPlacement(),

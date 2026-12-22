@@ -259,6 +259,8 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
                 state.markSaved()
                 ctx.toast(s.changesSaved)
                 PublicFolder.syncAsync(ctx)
+                // الملف المحفوظ يفتح على نفس الصفحة اللي كنت بتعدّل فيها
+                com.naru.scanner.data.FileMeta.setProgress(out.name, cur, snapshot.pages.size)
                 nav.openResult(out)
             }.onFailure { ctx.toast(s.problemWith(it.message ?: "")) }
         }
@@ -545,7 +547,14 @@ private fun ToolBar(selected: Tool, onPick: (Tool) -> Unit) {
         Triple(Tool.REDACT, s.toolRedact, Icons.Outlined.VisibilityOff),
         Triple(Tool.PAGES, s.toolPages, Icons.Outlined.Layers),
     )
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)) {
+    // الأداة المختارة لازم تبقى ظاهرة (مثلاً لما المحرر يفتح على "إخفاء نهائي")
+    val scroll = rememberScrollState()
+    val step = with(LocalDensity.current) { 68.dp.toPx() }
+    LaunchedEffect(selected) {
+        val i = tools.indexOfFirst { it.first == selected }
+        if (i >= 4 || scroll.value > i * step) scroll.animateScrollTo(((i - 2) * step).roundToInt().coerceAtLeast(0))
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 6.dp, vertical = 4.dp)) {
         tools.forEach { (t, label, icon) ->
             ToolChip(icon = { c -> Icon(icon, label, tint = c) }, label = label, selected = selected == t, locked = t in PRO_TOOLS && !Pro.active) { onPick(t) }
         }

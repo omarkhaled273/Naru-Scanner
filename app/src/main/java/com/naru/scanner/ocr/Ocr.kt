@@ -205,7 +205,7 @@ object Ocr {
                     small, null, android.graphics.Rect(pad, pad, pad + cw, pad + ch), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
                 )
                 val raw = mode == TessBaseAPI.PageSegMode.PSM_RAW_LINE
-                val got = pass(crop, mode, 55f)
+                val got = pass(crop, mode, if (raw) 42f else 55f)
                 // السطر الخام أماكن كلماته مش دقيقة: بنظبطها على الفراغات الحقيقية، وبنفضّل قراءة الفقرة لو قريبة منه
                 if (raw && got.isNotEmpty()) spread(crop, got)
                 crop.recycle()

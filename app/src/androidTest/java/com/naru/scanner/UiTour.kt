@@ -371,7 +371,26 @@ class UiTour {
         pause(800)
     }
 
+    /** يرجع لحد ما الشريط الرئيسي يظهر. */
+    private fun home() {
+        var n = 0
+        while (count("الأدوات") == 0 && n++ < 5) back()
+    }
+
+    /** يفتح مستند من القائمة (بعد ما ينزل له). */
+    private fun doc(name: String): androidx.compose.ui.test.SemanticsNodeInteraction {
+        compose.onNodeWithTag("docsList").performScrollToNode(androidx.compose.ui.test.hasTestTag("doc:$name"))
+        pause(300)
+        val h = ctx.resources.displayMetrics.heightPixels
+        if (compose.onNodeWithTag("doc:$name").fetchSemanticsNode().boundsInRoot.center.y > h * 0.7f) {
+            compose.onNodeWithTag("docsList").performTouchInput { swipe(Offset(width * 0.5f, height * 0.6f), Offset(width * 0.5f, height * 0.35f), 600) }
+            pause(400)
+        }
+        return compose.onNodeWithTag("doc:$name")
+    }
+
     private fun tag(t: String) {
+        runCatching { compose.onNodeWithTag(t).performScrollTo() }
         compose.onNodeWithTag(t).performClick()
         pause(800)
     }
@@ -496,10 +515,10 @@ class UiTour {
             tap("نسخة جديدة")
             pause(5000)
             shot("x18_redacted")
-            back(); back()
+            home()
 
             // النموذج (رجعنا لتبويب المستندات)
-            compose.onNodeWithTag("doc:Application form.pdf").performClick()
+            doc("Application form.pdf").performClick()
             pause()
             tap("المزيد")
             sheetTap("ملء نموذج")
@@ -511,13 +530,14 @@ class UiTour {
             tap("احفظ النموذج")
             pause(2500)
             shot("x20_form_saved")
-            back(); back()
+            home()
 
             // السلة
-            longPress("doc:عقد إيجار.pdf")
+            doc("عقد إيجار.pdf").performTouchInput { longClick() }
+            pause(800)
             shot("x21_selection")
             tag("deleteSelected")
-            tap("حذف")
+            tag("confirm")
             pause(1500)
             tap("الأدوات")
             shot("x22_tools")
@@ -542,7 +562,7 @@ class UiTour {
             tag("vault:فاتورة كهرباء.pdf")
             pause(1500)
             shot("x27_vault_open")
-            back(); back()
+            home()
 
             // البطاقة
             tool("بطاقة ID")
@@ -555,8 +575,7 @@ class UiTour {
             compose.onNodeWithText("حفظ PDF").performClick()
             pause(6000)
             shot("x31_id_saved")
-            back()
-            pause()
+            home()
             tap("الأدوات")
             tool("صور على A4")
             shot("x32_photos_a4")
@@ -570,7 +589,7 @@ class UiTour {
             shot("x34_tools_en_light")
             tap("Files")
             shot("x35_files_en_light")
-            compose.onNodeWithTag("doc:Application form.pdf").performClick()
+            doc("Application form.pdf").performClick()
             pause()
             tap("More")
             shot("x36_tools_sheet_en")

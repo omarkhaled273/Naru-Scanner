@@ -114,6 +114,7 @@ fun SecureWindow(on: Boolean) {
 fun VaultScreen(nav: NavHostController) {
     val ctx = LocalContext.current
     val s = LocalStr.current
+    val scope = rememberCoroutineScope()
     SecureWindow(true)
     var hasPin by remember { mutableStateOf(Vault.hasPin(ctx)) }
     var changing by remember { mutableStateOf(false) }
@@ -122,10 +123,13 @@ fun VaultScreen(nav: NavHostController) {
         !hasPin || (changing && Vault.unlocked) -> NewPin(
             onBack = { if (changing) changing = false else nav.popBackStack() },
         ) { pin ->
-            Vault.setPin(ctx, pin)
-            hasPin = true
-            changing = false
-            ctx.toast(s.saved)
+            // حساب بصمة الرقم السري تقيل شوية: برّه الـ main thread
+            scope.launch(Dispatchers.Main) {
+                withContext(Dispatchers.Default) { Vault.setPin(ctx, pin) }
+                hasPin = true
+                changing = false
+                ctx.toast(s.saved)
+            }
         }
         !Vault.unlocked -> EnterPin(nav)
         else -> VaultFiles(nav) { changing = true }
