@@ -81,14 +81,36 @@ object DocDetector {
      * بطاقة/جواز: ممكن تكون ملوّنة (مش بيضا زي الورق)، فبندوّر على اللي مختلف عن لون السطح اللي تحتها،
      * ونختار الشكل اللي نسبته قريبة من نسبة الكارت الحقيقية.
      */
-    fun detectCard(bitmap: Bitmap, aspect: Float, maxSide: Int = 512): Quad? {
+    fun detectCard(bitmap: Bitmap, aspect: Float, maxSide: Int = 512): Quad? = cards(bitmap, aspect, maxSide).firstOrNull()
+
+    /** زي [detectCard] بس بيظبط الحواف بدقة على الصورة الكبيرة. seeds = أماكن محتملة زي إطار الكاميرا. */
+    fun findCard(bitmap: Bitmap, aspect: Float, seeds: List<Quad> = emptyList()): Quad? {
+        val c = cards(bitmap, aspect)
+        val r = CardEdges.find(bitmap, aspect, c + seeds)
+        if (r != null && r.score > 0.3f) return r.quad
+        // مفيش حواف واضحة: التحديد العادي لو نسبته مظبوطة، وإلا إطار الكاميرا أضمن
+        val f = c.firstOrNull() ?: return null
+        val frame = seeds.maxOfOrNull { area(it) } ?: return f.shrink(0.018f)
+        val sure = CardEdges.aspectError(f, bitmap.width, bitmap.height, aspect) < 0.08f && area(f) in frame * 0.55f..frame * 1.25f
+        return if (sure) f.shrink(0.018f) else null
+    }
+
+    private fun area(q: Quad): Float {
+        val p = q.points
+        var a = 0f
+        for (i in 0 until 4) { val u = p[i]; val v = p[(i + 1) % 4]; a += u.x * v.y - v.x * u.y }
+        return abs(a) / 2f
+    }
+
+    /** كل الأشكال اللي ممكن تكون الكارت، الأحسن الأول. */
+    private fun cards(bitmap: Bitmap, aspect: Float, maxSide: Int = 512): List<Quad> {
         val s = min(maxSide, 512).toFloat() / max(bitmap.width, bitmap.height)
         val small = if (s < 1f) {
             Bitmap.createScaledBitmap(bitmap, max(1, (bitmap.width * s).roundToInt()), max(1, (bitmap.height * s).roundToInt()), true)
         } else bitmap
         val w = small.width
         val h = small.height
-        if (w < 24 || h < 24) return null
+        if (w < 24 || h < 24) return emptyList()
         val px = IntArray(w * h)
         small.getPixels(px, 0, w, 0, 0, w, h)
         if (small !== bitmap) small.recycle()
@@ -109,26 +131,32 @@ object DocDetector {
             val c = px[i]
             ((abs(((c shr 16) and 0xFF) - br) + abs(((c shr 8) and 0xFF) - bg) + abs((c and 0xFF) - bb)) / 2).coerceAtMost(255)
         }
-        val d = boxBlur(dist, w, h, 2)
-        val fine = boxBlur(IntArray(w * h) { i -> (dist[i] * 2).coerceAtMost(255) }, w, h, 1)
-        for (t in intArrayOf(28, 42, 62)) {
-            val f = fit(BooleanArray(w * h) { d[it] > t }, fine, w, h, votes = 0.5) ?: continue
-            val q = Quad.ordered(f.quad.map { PointF(((it[0] + 0.5) / w).toFloat().coerceIn(0f, 1f), ((it[1] + 0.5) / h).toFloat().coerceIn(0f, 1f)) })
-            if (valid(q, w.toFloat() / h)) cands.add(q)
+        // والمفارش المنقوشة ليها كذا لون: البعد عن أقرب لون فيها
+        val multi = {
+            val sf = CardEdges.surface(px, w, h)
+            IntArray(w * h) { i ->
+                val c = px[i]
+                (CardEdges.away(((c shr 16) and 0xFF).toFloat(), ((c shr 8) and 0xFF).toFloat(), (c and 0xFF).toFloat(), sf) * 1.5f).toInt().coerceAtMost(255)
+            }
         }
-        fun area(q: Quad): Float {
-            val p = q.points
-            var a = 0f
-            for (i in 0 until 4) { val u = p[i]; val v = p[(i + 1) % 4]; a += u.x * v.y - v.x * u.y }
-            return abs(a) / 2f
+        for ((make, levels) in listOf({ dist } to intArrayOf(28, 42, 62), multi to intArrayOf(16, 28, 48))) {
+            // الكاميرا المباشرة: لو لقينا كارت خلاص مش محتاجين الطريقة التانية
+            if (maxSide <= 320 && cands.any { CardEdges.aspectError(it, w, h, aspect) < 0.1f }) break
+            val map = make()
+            val d = boxBlur(map, w, h, 2)
+            val fine = boxBlur(IntArray(w * h) { i -> (map[i] * 2).coerceAtMost(255) }, w, h, 1)
+            for (t in levels) {
+                val f = fit(BooleanArray(w * h) { d[it] > t }, fine, w, h, votes = 0.5) ?: continue
+                val q = Quad.ordered(f.quad.map { PointF(((it[0] + 0.5) / w).toFloat().coerceIn(0f, 1f), ((it[1] + 0.5) / h).toFloat().coerceIn(0f, 1f)) })
+                if (valid(q, w.toFloat() / h)) cands.add(q)
+            }
         }
         return cands.mapNotNull { q ->
-            val r = ScanProcessor.pageAspect(q, w, h, 0f).let { if (it < 1f) 1f / it else it }
-            val e = abs(kotlin.math.ln(r / aspect))
+            val e = CardEdges.aspectError(q, w, h, aspect)
             // الكارت لازم يبقى كله جوه الكادر: أي شكل لازق في حافة الصورة يبقى السطح مش الكارت
             val inside = q.points.all { it.x in 0.012f..0.988f && it.y in 0.012f..0.988f }
             if (e > 0.22f || !inside) null else q to area(q) * (1f - 2f * e)
-        }.maxByOrNull { it.second }?.first
+        }.sortedByDescending { it.second }.map { it.first }
     }
 
     fun detectPixels(px: IntArray, w: Int, h: Int): Quad? {

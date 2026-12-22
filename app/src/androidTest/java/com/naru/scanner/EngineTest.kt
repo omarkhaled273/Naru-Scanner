@@ -811,6 +811,42 @@ class EngineTest {
         shotPage(big, 0, "n06_photos_10x15")
     }
 
+    /** كارت بإطار أبيض على مفرش غامق منقوش: بعد القص مايبانش أي حاجة من المفرش على الحواف. */
+    @Test
+    fun cardOnPatternedCloth() = runBlocking {
+        val ses = com.naru.scanner.scan.ScanSession
+        val photo = Bitmap.createBitmap(1500, 2000, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(44, 24, 44)) }
+        val c = android.graphics.Canvas(photo)
+        val pink = android.graphics.Paint().apply { color = Color.rgb(170, 40, 105) }
+        for (y in 0 until 2000 step 46) for (x in 0 until 1500 step 62) c.drawRect(x + (y / 46 % 2) * 26f, y.toFloat(), x + (y / 46 % 2) * 26f + 34f, y + 17f, pink)
+        val card = Bitmap.createBitmap(1586, 1000, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(232, 236, 234)) }
+        android.graphics.Canvas(card).apply {
+            drawRect(26f, 560f, 1560f, 940f, android.graphics.Paint().apply { color = Color.rgb(20, 95, 170) })
+            drawText("SAMPLE CARD", 700f, 300f, android.graphics.Paint().apply { color = Color.rgb(40, 40, 90); textSize = 110f })
+        }
+        val m = android.graphics.Matrix()
+        m.setPolyToPoly(floatArrayOf(0f, 0f, 1586f, 0f, 1586f, 1000f, 0f, 1000f), 0, floatArrayOf(190f, 640f, 1290f, 600f, 1330f, 1310f, 160f, 1345f), 0, 4)
+        c.drawBitmap(card, m, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG))
+        ses.begin(ctx, com.naru.scanner.pdf.IdKind.CARD)
+        ses.clear(ctx)
+        ses.begin(ctx, com.naru.scanner.pdf.IdKind.CARD)
+        val f = TestUtil.saveJpeg(photo, File(ses.dir(ctx), "cloth.jpg"), 90)
+        val page = ses.addFile(ctx, f, null)
+        assertTrue("found", page.detected)
+        val b = ses.preview(ctx, page, 1400, com.naru.scanner.settings.ScanFilter.ORIGINAL)!!
+        TestUtil.shot(ctx, "n03c_cloth", b)
+        var bad = 0
+        fun check(x: Int, y: Int) { val p = b.getPixel(x, y); if (Color.green(p) < 70) bad++ }
+        for (i in 8..92) {
+            val x = b.width * i / 100; val y = b.height * i / 100
+            check(x, 3); check(x, b.height - 4); check(3, y); check(b.width - 4, y)
+        }
+        log("cloth ${b.width}x${b.height} bad=$bad quad=${page.quad.points.joinToString { "%.3f,%.3f".format(it.x, it.y) }}")
+        assertEquals(0, bad)
+        assertEquals(1.586f, b.width.toFloat() / b.height, 0.03f)
+        ses.begin(ctx, null)
+    }
+
     @Test
     fun removeShadowsCleansScans() {
         val page = TestUtil.page("Shadow", Color.rgb(30, 58, 138))

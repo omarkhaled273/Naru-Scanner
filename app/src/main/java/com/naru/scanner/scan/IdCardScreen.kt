@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -86,8 +88,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavHostController
 import com.naru.scanner.i18n.LocalStr
 import com.naru.scanner.pdf.IdKind
@@ -187,6 +187,7 @@ fun IdCardScreen(nav: NavHostController) {
 
     BackHandler { nav.popBackStack() }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             NaruTopBar(title = name, subtitle = s.idSheetSub, onBack = { nav.popBackStack() }, onTitleClick = { renaming = true }) {
@@ -254,6 +255,16 @@ fun IdCardScreen(nav: NavHostController) {
         }
     }
 
+    // جوه نفس الشاشة مش نافذة لوحدها: النوافذ على بعض الموبايلات بتنزل تحت حافة الشاشة وتخبي الأزرار
+    if (preview && pages.isNotEmpty()) FacePreview(
+        start = at, title = { i -> sideName(if (ScanSession.frontMissing) i + 1 else i) },
+        onPage = { sel = it }, onClose = { preview = false },
+        onCrop = { p -> preview = false; nav.navigate("crop/${p.id}") },
+        onReplace = { p -> preview = false; source = p.id },
+        onDelete = { p -> ScanSession.removeFace(p); if (pages.isEmpty()) preview = false },
+    )
+    }
+
     // ───── الاختيارات ─────
     if (saveMenu) ExportSheet(
         s.save,
@@ -293,13 +304,6 @@ fun IdCardScreen(nav: NavHostController) {
             dismissButton = { TextButton(onClick = { ctx.shareFiles(files, "image/jpeg") }) { Text(s.share) } },
         )
     }
-    if (preview && pages.isNotEmpty()) FacePreview(
-        start = at, title = { i -> sideName(if (ScanSession.frontMissing) i + 1 else i) },
-        onPage = { sel = it }, onClose = { preview = false },
-        onCrop = { p -> preview = false; nav.navigate("crop/${p.id}") },
-        onReplace = { p -> preview = false; source = p.id },
-        onDelete = { p -> ScanSession.removeFace(p); if (pages.isEmpty()) preview = false },
-    )
     if (adding) ProgressDialog(s.working, null)
     saving?.let { ProgressDialog(s.processing, it, "${(it * 100).toInt()}%") }
     if (renaming) TextInputDialog(
@@ -400,11 +404,12 @@ private fun FacePreview(
     val ctx = LocalContext.current
     val s = LocalStr.current
     val pages = ScanSession.pages
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    BackHandler(onBack = onClose)
+    Box(Modifier.fillMaxSize().background(Color(0xFF0C0C0E)).pointerInput(Unit) { detectTapGestures { } }) {
         val pager = rememberPagerState(start) { pages.size }
         LaunchedEffect(pager.currentPage) { onPage(pager.currentPage) }
         val p = pages.getOrNull(pager.currentPage)
-        Column(Modifier.fillMaxSize().background(Color(0xFF0C0C0E)).testTag("facePreview")) {
+        Column(Modifier.fillMaxSize().testTag("facePreview")) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, s.back, tint = Color.White) }
                 Text(title(pager.currentPage), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -424,7 +429,7 @@ private fun FacePreview(
                     StrengthRow(p.strength, Modifier.padding(top = 6.dp)) { v -> pages.forEach { it.strength = v } }
                 }
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp).testTag("previewBar"), horizontalArrangement = Arrangement.SpaceEvenly) {
                         Act(s.crop, Icons.Outlined.Crop) { onCrop(p) }
                         Act(s.rotate, Icons.Outlined.RotateRight) { p.rotation = (p.rotation + 90) % 360; p.version++ }
                         Act(s.replaceShort, Icons.Outlined.Sync) { onReplace(p) }

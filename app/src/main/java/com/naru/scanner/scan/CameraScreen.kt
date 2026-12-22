@@ -234,7 +234,8 @@ private fun CameraContent(nav: NavHostController) {
         if (cardsDone()) { nav.navigate("idcard"); return }
         busy = true
         autoProgress = 0f
-        val hint = liveQuad ?: ScanSession.idKind?.let { k -> guideQuad(k.aspect, frameAspect) }
+        val frameGuide = ScanSession.idKind?.let { k -> guideQuad(k.aspect, frameAspect) }
+        val hint = liveQuad ?: frameGuide
         val focal = camera?.let { cam -> lensFocal(cam) * (cam.cameraInfo.zoomState.value?.zoomRatio ?: 1f) } ?: 0f
         val f = File(ScanSession.dir(ctx), "cap_" + System.currentTimeMillis() + ".jpg")
         scope.launch(Dispatchers.Main) { flash.snapTo(0.85f); flash.animateTo(0f, tween(380)) }
@@ -245,7 +246,7 @@ private fun CameraContent(nav: NavHostController) {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                     scope.launch(Dispatchers.Main) {
                         val wasRetake = ScanSession.retakeId != null
-                        runCatching { ScanSession.addFile(ctx, f, hint, focal) }
+                        runCatching { ScanSession.addFile(ctx, f, hint, focal, frameGuide) }
                         busy = false
                         cooldownUntil = System.currentTimeMillis() + 2200
                         stableSince = 0L

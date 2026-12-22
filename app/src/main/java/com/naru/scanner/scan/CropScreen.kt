@@ -108,7 +108,7 @@ fun CropScreen(nav: NavHostController, pageId: Long) {
                             onClick = {
                                 val b = bmp ?: return@OutlinedButton
                                 scope.launch {
-                                    val q = withContext(Dispatchers.Default) { if (page.aspect > 0f) DocDetector.detectCard(b, page.aspect) else DocDetector.detect(b, 1024) }
+                                    val q = withContext(Dispatchers.Default) { if (page.aspect > 0f) DocDetector.findCard(b, page.aspect) else DocDetector.detect(b, 1024) }
                                     setQuad(q ?: Quad.inset(0.03f))
                                 }
                             },

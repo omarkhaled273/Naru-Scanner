@@ -101,14 +101,16 @@ object ScanSession {
         if (f35 in 10..300) f35 / 43.27f else 0f
     }.getOrDefault(0f)
 
-    suspend fun addFile(ctx: Context, f: File, hint: Quad?, focal: Float = 0f): ScanPage = withContext(Dispatchers.Default) {
+    suspend fun addFile(ctx: Context, f: File, hint: Quad?, focal: Float = 0f, guide: Quad? = null): ScanPage = withContext(Dispatchers.Default) {
         val q = cpu.withLock {
-            val bmp = ScanProcessor.decode(ctx, f, 1024)
             val k = idKind
-            val d = bmp?.let { if (k != null) DocDetector.detectCard(it, k.aspect) else DocDetector.detect(it, 1024) }
+            val bmp = ScanProcessor.decode(ctx, f, if (k != null) 1600 else 1024)
+            val d = bmp?.let {
+                // البطاقة: الحواف بتتظبط بدقة، وبنجرب كمان مكان إطار الكاميرا
+                if (k != null) DocDetector.findCard(it, k.aspect, listOfNotNull(hint, guide, guide?.shrink(0.12f))) else DocDetector.detect(it, 1024)
+            }
             bmp?.recycle()
-            // البطاقة: بنقص شعرة من الأطراف عشان خط الترابيزة أو الضل مايبانش على الحافة (الأركان مدوّرة أصلاً)
-            if (k != null && d != null) d.shrink(0.018f) else d
+            d
         }
         val fr = if (focal > 0f) focal else exifFocal(f)
         val kind = idKind
