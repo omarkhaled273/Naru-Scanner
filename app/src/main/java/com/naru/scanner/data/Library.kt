@@ -47,6 +47,7 @@ object Library {
         val target = newFile(ctx, clean, file.parentFile ?: dir(ctx))
         if (!file.renameTo(target)) return null
         FileMeta.move(file.name, target.name)
+        Drafts.sourceMoved(ctx, file, target)
         return target
     }
 
@@ -94,7 +95,8 @@ object Library {
 
     /** الملف ده نسخة مؤقتة لملف من برّه (أو نسخة متفكّة للعرض بس). */
     fun isExternal(ctx: Context, file: File): Boolean =
-        file.absolutePath.startsWith(ctx.cacheDir.absolutePath + File.separator)
+        file.absolutePath.startsWith(ctx.cacheDir.absolutePath + File.separator) ||
+            file.absolutePath.startsWith(Drafts.root(ctx).absolutePath + File.separator)
 
     /** نسخ متفكّة الباسورد للعرض بس. */
     fun viewOnlyDir(ctx: Context): File = File(workDir(ctx), "view").also { it.mkdirs() }

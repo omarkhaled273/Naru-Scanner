@@ -811,6 +811,116 @@ class EngineTest {
         shotPage(big, 0, "n06_photos_10x15")
     }
 
+    /** كارت أبيض عليه صورة شخصية 4×6: القص لازم ياخد الكارت كله مش الصورة. */
+    @Test
+    fun cardWithPortrait() = runBlocking {
+        val ses = com.naru.scanner.scan.ScanSession
+        val card = Bitmap.createBitmap(1586, 1000, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(232, 236, 234)) }
+        android.graphics.Canvas(card).apply {
+            fun p(r: Int, g: Int, b: Int) = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(r, g, b) }
+            drawRect(70f, 250f, 530f, 940f, p(205, 205, 200))
+            drawOval(135f, 340f, 465f, 780f, p(195, 140, 120))
+            drawArc(120f, 290f, 480f, 550f, 180f, 180f, true, p(34, 28, 30))
+            for (i in 0 until 6) drawRect(650f, 300f + i * 95, 1480f - i * 70, 330f + i * 95, p(50, 50, 60))
+        }
+        val cloth = Color.rgb(44, 24, 44)
+        fun place(w: Int, h: Int, c: FloatArray) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(cloth)
+            val m = android.graphics.Matrix()
+            m.setPolyToPoly(floatArrayOf(0f, 0f, 1586f, 0f, 1586f, 1000f, 0f, 1000f), 0, FloatArray(8) { c[it] * (if (it % 2 == 0) w else h) }, 0, 4)
+            android.graphics.Canvas(this).drawBitmap(card, m, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        }
+        val asp = com.naru.scanner.pdf.IdKind.CARD.aspect
+        fun area(q: com.naru.scanner.scan.Quad) = com.naru.scanner.scan.CardEdges.area(q)
+        // 1) من الكاميرا والكارت مالي الكادر تقريباً
+        val shot = place(1500, 2000, floatArrayOf(0.03f, 0.29f, 0.97f, 0.28f, 0.98f, 0.73f, 0.02f, 0.735f))
+        val gh = 0.88f * 0.75f / asp
+        val guide = com.naru.scanner.scan.Quad(android.graphics.PointF(0.06f, (1 - gh) / 2), android.graphics.PointF(0.94f, (1 - gh) / 2), android.graphics.PointF(0.94f, (1 + gh) / 2), android.graphics.PointF(0.06f, (1 + gh) / 2))
+        val q1 = com.naru.scanner.scan.DocDetector.findCard(shot, asp, guide) ?: guide
+        log("portrait camera ${q1.points.joinToString { "%.3f,%.3f".format(it.x, it.y) }}")
+        assertEquals(0.426f, area(q1), 0.05f)
+        // 2) صورة من المعرض مقصوصة على الكارت أصلاً، وفيها خط مفرش تحت
+        val tight = place(1100, 700, floatArrayOf(-0.01f, -0.01f, 1.01f, -0.01f, 1.01f, 0.985f, -0.01f, 0.955f))
+        ses.begin(ctx, com.naru.scanner.pdf.IdKind.CARD)
+        ses.clear(ctx)
+        ses.begin(ctx, com.naru.scanner.pdf.IdKind.CARD)
+        val page = ses.addFile(ctx, TestUtil.saveJpeg(tight, File(ses.dir(ctx), "tight.jpg"), 92), null)
+        log("portrait tight ${page.quad.points.joinToString { "%.3f,%.3f".format(it.x, it.y) }}")
+        assertTrue(area(page.quad) in 0.88f..0.975f)
+        assertTrue(page.quad.bl.y < 0.956f)
+        TestUtil.shot(ctx, "n03d_portrait", ses.preview(ctx, page, 1000, com.naru.scanner.settings.ScanFilter.ORIGINAL)!!)
+        ses.clear(ctx)
+        ses.begin(ctx, null)
+    }
+
+    /** المسودات: المسح بيتنقل من غير نسخ أو PDF، والتعديل بيرجع بكل عناصره. */
+    @Test
+    fun draftsRoundTrip() = runBlocking {
+        val drafts = com.naru.scanner.data.Drafts
+        drafts.list(ctx).forEach { drafts.delete(ctx, it.id) }
+        val ses = com.naru.scanner.scan.ScanSession
+        ses.begin(ctx, null)
+        ses.clear(ctx)
+        val shots = (0..1).map { i -> TestUtil.saveJpeg(TestUtil.scenePhoto(TestUtil.page("D$i", Color.rgb(40, 90, 160)), 1500, 2000, floatArrayOf(0.12f, 0.15f, 0.86f, 0.11f, 0.92f, 0.88f, 0.08f, 0.84f)), File(ses.dir(ctx), "d$i.jpg"), 90) }
+        shots.forEach { ses.addFile(ctx, it, null) }
+        val p0 = ses.pages[0]
+        p0.filter = com.naru.scanner.settings.ScanFilter.GRAY
+        p0.strength = 0.35f
+        p0.rotation = 90
+        val quad = p0.quad
+        val pdfs = Library.list(ctx).size
+        ses.saveDraft(ctx, "مسودة تجربة")
+        assertTrue(ses.pages.isEmpty())
+        assertTrue("photos moved, not copied", shots.none { it.exists() })
+        assertEquals(pdfs, Library.list(ctx).size)
+        val d = drafts.list(ctx).single()
+        assertEquals("مسودة تجربة", d.name)
+        assertEquals(2, d.pages)
+        assertTrue(d.thumb.length() > 1000)
+        assertTrue(ses.openDraft(ctx, d.id))
+        assertFalse(ses.unsaved)
+        val r0 = ses.pages[0]
+        assertEquals(com.naru.scanner.settings.ScanFilter.GRAY, r0.filter)
+        assertEquals(0.35f, r0.strength, 0.001f)
+        assertEquals(90, r0.rotation)
+        assertTrue(r0.quad.maxDelta(quad) < 0.0005f)
+        // نمسح صفحة ونحفظ تاني: نفس المسودة، والصورة الزيادة بتتشال
+        ses.pages.removeAt(1)
+        assertTrue(ses.unsaved)
+        ses.saveDraft(ctx, "مسودة تجربة")
+        assertEquals(1, drafts.list(ctx).single().pages)
+        assertEquals(1, d.dir.listFiles()!!.count { it.name.startsWith("p_") })
+        assertTrue(ses.openDraft(ctx, d.id))
+        val pdf = ses.savePdf(ctx, "from-draft") { }
+        ses.finish(ctx)
+        assertEquals(1, pages(pdf))
+        assertTrue(drafts.list(ctx).isEmpty())
+        pdf.delete()
+
+        // تعديل PDF
+        val src = textPdf("draft-src.pdf", "Original text")
+        val bmp = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.argb(120, 200, 0, 0)) }
+        val pg = listOf(com.naru.scanner.ui.editor.EPage(1, 0, 90, 595f, 842f), com.naru.scanner.ui.editor.EPage(2, -1, 0, 595f, 842f))
+        val items = listOf(
+            com.naru.scanner.ui.editor.EItem(3, 1, com.naru.scanner.ui.editor.ItemType.TEXT, 50f, 60f, 200f, 30f, text = "نص عربي\nسطر", bold = true, size = 18.5f),
+            com.naru.scanner.ui.editor.EItem(4, 1, com.naru.scanner.ui.editor.ItemType.IMAGE, 10f, 20f, 60f, 40f, bitmap = bmp, lockRatio = true),
+            com.naru.scanner.ui.editor.EItem(5, 2, com.naru.scanner.ui.editor.ItemType.SIGN, 10f, 20f, 60f, 40f, strokes = listOf(floatArrayOf(0f, 0.5f, 1f, 0.25f)), color = 0xFF123456.toInt()),
+        )
+        drafts.saveEdit(ctx, "dx", "تعديل", src, false, com.naru.scanner.ui.editor.EDoc(pg, items), 6, 1, null)
+        val e = drafts.loadEdit(ctx, "dx")!!
+        assertEquals(src.absolutePath, e.source.absolutePath)
+        assertEquals(pg, e.doc.pages)
+        assertEquals(6L, e.nextId)
+        assertEquals(1, e.page)
+        assertEquals(items[0], e.doc.items[0])
+        assertEquals(items[1].copy(bitmap = null), e.doc.items[1].copy(bitmap = null))
+        assertEquals(60, e.doc.items[1].bitmap!!.width)
+        assertArrayEquals(items[2].strokes[0], e.doc.items[2].strokes[0], 0.0001f)
+        assertEquals(items[2].color, e.doc.items[2].color)
+        drafts.delete(ctx, "dx")
+        assertTrue("original stays", src.exists())
+    }
+
     /** كارت بإطار أبيض على مفرش غامق منقوش: بعد القص مايبانش أي حاجة من المفرش على الحواف. */
     @Test
     fun cardOnPatternedCloth() = runBlocking {

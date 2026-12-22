@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureAsPdf
@@ -179,9 +180,19 @@ fun IdCardScreen(nav: NavHostController) {
                 if (how == SaveAs.PDF) {
                     finished = true
                     nav.navigate(Routes.viewer(files[0])) { popUpTo(Routes.HOME) }
-                    ScanSession.clear(ctx)
+                    ScanSession.finish(ctx)
                 } else saved = files
             }.onFailure { ctx.toast(s.problemWith(it.message ?: "")) }
+        }
+    }
+
+    fun saveDraft() {
+        saveMenu = false
+        finished = true
+        scope.launch(Dispatchers.Main) {
+            runCatching { ScanSession.saveDraft(ctx, name) }
+                .onSuccess { ctx.toast(s.draftSaved); nav.popBackStack(Routes.HOME, inclusive = false) }
+                .onFailure { finished = false; ctx.toast(s.problemWith(it.message ?: "")) }
         }
     }
 
@@ -272,6 +283,7 @@ fun IdCardScreen(nav: NavHostController) {
             SheetAction(s.saveAsPdf, Icons.Outlined.PictureAsPdf, Color(0xFFEF4444)) { save(SaveAs.PDF) } to s.saveAsPdfSub,
             SheetAction(s.saveAsSheet, Icons.Outlined.Image, Color(0xFF2F7BFF)) { save(SaveAs.SHEET) } to s.saveAsSheetSub,
             if (pages.size > 1) SheetAction(s.saveAsFaces, Icons.Outlined.Collections, Color(0xFF12B886)) { save(SaveAs.FACES) } to s.saveAsFacesSub else null,
+            SheetAction(s.saveDraft, Icons.Outlined.EditNote, Color(0xFFF2A900)) { saveDraft() } to s.saveDraftSub,
         ),
         onDismiss = { saveMenu = false },
     )

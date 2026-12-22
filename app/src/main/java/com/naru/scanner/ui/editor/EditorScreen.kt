@@ -41,6 +41,9 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FileCopy
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.FormatPaint
 import androidx.compose.material.icons.outlined.Gesture
@@ -82,6 +85,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.naru.scanner.data.Drafts
 import com.naru.scanner.data.Library
 import com.naru.scanner.data.PublicFolder
 import com.naru.scanner.i18n.LocalStr
@@ -91,7 +95,9 @@ import com.naru.scanner.pdf.PdfOps
 import com.naru.scanner.pdf.PdfSession
 import com.naru.scanner.settings.Prefs
 import com.naru.scanner.ui.Tool as AppTool
-import com.naru.scanner.ui.common.ConfirmDialog
+import com.naru.scanner.ui.common.LeaveDialog
+import com.naru.scanner.ui.viewer.ExportSheet
+import com.naru.scanner.ui.viewer.SheetAction
 import com.naru.scanner.ui.common.EmptyState
 import com.naru.scanner.ui.common.NaruTopBar
 import com.naru.scanner.ui.common.ProgressDialog
@@ -107,16 +113,27 @@ import java.io.File
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private class Loaded(val session: PdfSession, val doc: EDoc, val firstId: Long)
+private class Loaded(val session: PdfSession, val doc: EDoc, val firstId: Long, val page: Int = 0)
+
+/** بداية رابط المحرر لما بنفتح مسودة. */
+const val DRAFT = "draft:"
 
 /** محرر PDF: كل أدوات التعديل في مكان واحد. */
 @Composable
 fun EditorScreen(nav: NavHostController, file: File, start: String = "") {
     val s = LocalStr.current
+    val ctx = LocalContext.current
+    // start = "draft:<id>" يعني بنكمّل مسودة
+    val draftId = remember { start.takeIf { it.startsWith(DRAFT) }?.removePrefix(DRAFT) }
     val loaded by produceState<Result<Loaded>?>(null, file.absolutePath) {
         value = runCatching {
             val ses = PdfSession.open(file)
             val sizes = ses.allSizes()
+            if (draftId != null) {
+                val saved = withContext(Dispatchers.IO) { Drafts.loadEdit(ctx, draftId) }
+                if (saved == null || saved.doc.pages.any { it.src >= sizes.size }) { ses.close(); throw IllegalStateException("draft") }
+                return@runCatching Loaded(ses, saved.doc, saved.nextId, saved.page)
+            }
             val notes = withContext(Dispatchers.IO) { PdfEditor.readNotes(file) }
             var id = 1L
             val pages = sizes.mapIndexed { i, sz -> EPage(id++, i, 0, sz[0].toFloat(), sz[1].toFloat()) }
@@ -135,11 +152,11 @@ fun EditorScreen(nav: NavHostController, file: File, start: String = "") {
     when {
         l == null -> Box(Modifier.fillMaxSize().background(Color(0xFF1E1E22)), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         l.isFailure -> Scaffold(topBar = { NaruTopBar(title = s.tEdit, onBack = { nav.popBackStack() }) }) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { EmptyState(s.cantOpen, s.cantOpenLocked) }
+            Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { if (draftId != null) EmptyState(s.draftBroken, s.draftChanged) else EmptyState(s.cantOpen, s.cantOpenLocked) }
         }
         else -> {
             val d = l.getOrThrow()
-            EditorContent(nav, file, d.session, d.doc, d.firstId, start)
+            EditorContent(nav, file, d.session, d.doc, d.firstId, if (draftId != null) "@${d.page}" else start, draftId)
         }
     }
 }
@@ -147,12 +164,13 @@ fun EditorScreen(nav: NavHostController, file: File, start: String = "") {
 private enum class TextTarget { NEW, EDIT }
 
 @Composable
-private fun EditorContent(nav: NavHostController, file: File, session: PdfSession, doc0: EDoc, firstId: Long, start: String) {
+private fun EditorContent(nav: NavHostController, file: File, session: PdfSession, doc0: EDoc, firstId: Long, start: String, draft0: String?) {
     val ctx = LocalContext.current
     val s = LocalStr.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val state = remember { EditorState(doc0, firstId) }
+    val state = remember { EditorState(doc0, firstId, startDirty = draft0 != null) }
+    val draftId = remember { draft0 ?: Drafts.newId() }
     val styles = remember { ToolStyles() }
     val edit = remember { PanelEdit(state) }
     val vs = remember { ViewState() }
@@ -262,15 +280,36 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
                 // الملف المحفوظ يفتح على نفس الصفحة اللي كنت بتعدّل فيها
                 com.naru.scanner.data.FileMeta.setProgress(out.name, cur, snapshot.pages.size)
                 nav.openResult(out)
+                if (draft0 != null) Drafts.delete(ctx, draft0)
             }.onFailure { ctx.toast(s.problemWith(it.message ?: "")) }
         }
     }
 
-    BackHandler { if (state.dirty) askDiscard = true else nav.popBackStack() }
+    fun saveDraft() {
+        saving = true
+        scope.launch(Dispatchers.Main) {
+            val snapshot = state.doc
+            val r = runCatching {
+                val p = snapshot.pages[cur.coerceIn(0, snapshot.pages.size - 1)]
+                val base = if (p.src >= 0) session.render(p.src, 320) else null
+                withContext(Dispatchers.IO) {
+                    val thumb = runCatching { Painter.renderPage(base, p, snapshot.itemsOn(p.key), 320) }.getOrNull()
+                    Drafts.saveEdit(ctx, draftId, stripPdf(file.name), file, external, snapshot, state.peekId, cur, thumb)
+                }
+            }
+            saving = false
+            r.onSuccess { state.markSaved(); ctx.toast(s.draftSaved); nav.popBackStack() }
+                .onFailure { ctx.toast(s.problemWith(it.message ?: "")) }
+        }
+    }
+
+    // مسودة اتفتحت ومتعدلش فيها حاجة: خروج عادي من غير سؤال
+    fun leave() { if (state.dirty && (draft0 == null || state.canUndo)) askDiscard = true else nav.popBackStack() }
+    BackHandler { leave() }
 
     Scaffold(
         topBar = {
-            NaruTopBar(title = s.edit, subtitle = stripPdf(file.name), onBack = { if (state.dirty) askDiscard = true else nav.popBackStack() }) {
+            NaruTopBar(title = s.edit, subtitle = stripPdf(file.name), onBack = { leave() }) {
                 IconButton(onClick = { state.undo(); selectedId = selectedId?.takeIf { id -> state.doc.items.any { it.id == id } } }, enabled = state.canUndo) {
                     Icon(Icons.AutoMirrored.Outlined.Undo, s.undo)
                 }
@@ -283,6 +322,7 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, s.moreTools) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         fun go(t: AppTool) { menu = false; if (state.dirty) saveFirst = true else nav.openTool(t, file) }
+                        if (state.dirty) MenuItem(s.saveDraft, Icons.Outlined.EditNote) { menu = false; saveDraft() }
                         MenuItem(s.tOrganize, Icons.Outlined.ViewModule) { go(AppTool.ORGANIZE) }
                         MenuItem(s.tWatermark, Icons.AutoMirrored.Outlined.BrandingWatermark) { go(AppTool.WATERMARK) }
                         MenuItem(s.tNumbers, Icons.Outlined.FormatListNumbered) { go(AppTool.PAGE_NUMBERS) }
@@ -501,18 +541,22 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
         )
     }
     if (askSave) {
-        AlertDialog(
-            onDismissRequest = { askSave = false },
-            title = { Text(s.saveChanges) },
-            text = { Text(if (doc.items.any { it.secure }) s.saveRedactBody else s.saveChangesBody) },
-            confirmButton = { TextButton(onClick = { askSave = false; save(false) }) { Text(s.newCopy) } },
-            dismissButton = { TextButton(onClick = { askSave = false; save(Library.isInLibrary(ctx, file)) }) { Text(s.replaceOriginal) } },
+        ExportSheet(
+            s.saveChanges,
+            listOf(
+                SheetAction(s.newCopy, Icons.Outlined.FileCopy, Color(0xFF2F7BFF)) { askSave = false; save(false) } to s.newCopySub,
+                SheetAction(s.replaceOriginal, Icons.Outlined.Sync, Color(0xFFEF4444)) { askSave = false; save(Library.isInLibrary(ctx, file)) } to s.replaceOriginalSub,
+                SheetAction(s.saveDraft, Icons.Outlined.EditNote, Color(0xFFF2A900)) { askSave = false; saveDraft() } to s.saveDraftEditSub,
+            ),
+            onDismiss = { askSave = false },
+            note = if (doc.items.any { it.secure }) s.saveRedactBody else null,
         )
     }
     if (askDiscard) {
-        ConfirmDialog(
-            title = s.discardTitle, text = s.discardBody, confirm = s.leave, destructive = true,
-            onConfirm = { askDiscard = false; nav.popBackStack() },
+        LeaveDialog(
+            title = s.discardTitle, text = s.leaveEditBody,
+            onDraft = { askDiscard = false; saveDraft() },
+            onDiscard = { askDiscard = false; nav.popBackStack() },
             onDismiss = { askDiscard = false },
         )
     }

@@ -266,6 +266,29 @@ fun ConfirmDialog(
     )
 }
 
+/** خروج من شغل ماخلصش: مسودة، أو من غير حفظ، أو كمّل. */
+@Composable
+fun LeaveDialog(title: String, text: String, onDraft: () -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
+    val s = LocalStr.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text)
+                androidx.compose.material3.Button(onClick = onDraft, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("leaveDraft")) {
+                    Text(s.saveDraft, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth().testTag("leaveDiscard")) {
+                    Text(s.leaveNoSave, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(s.cancel) }
+            }
+        },
+        confirmButton = {},
+    )
+}
+
 @Composable
 fun TextInputDialog(
     title: String,

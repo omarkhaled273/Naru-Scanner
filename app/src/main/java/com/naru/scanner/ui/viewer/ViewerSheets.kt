@@ -112,7 +112,7 @@ private fun ActionCard(a: SheetAction, modifier: Modifier) {
 
 /** تصدير: قائمة اختيارات بشرح بسيط. */
 @Composable
-fun ExportSheet(title: String, items: List<Pair<SheetAction, String>>, onDismiss: () -> Unit) {
+fun ExportSheet(title: String, items: List<Pair<SheetAction, String>>, onDismiss: () -> Unit, note: String? = null) {
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp,
@@ -122,6 +122,7 @@ fun ExportSheet(title: String, items: List<Pair<SheetAction, String>>, onDismiss
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+            if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
             items.forEach { (a, sub) ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = a.onClick).padding(12.dp),

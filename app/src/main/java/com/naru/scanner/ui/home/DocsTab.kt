@@ -9,7 +9,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.naru.scanner.ui.common.TextInputDialog
 import com.naru.scanner.ui.common.ConfirmDialog
+import com.naru.scanner.data.Draft
+import com.naru.scanner.data.Drafts
 import com.naru.scanner.data.FileMeta
+import com.naru.scanner.ui.openDraft
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Edit
@@ -120,6 +129,10 @@ fun DocsTab(
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     val meta = FileMeta.version
     val folders = remember(meta) { FileMeta.folders() }
+    // المسودات: زرار جنب "الكل" بيعرضها لوحدها
+    val ctx = LocalContext.current
+    var showDrafts by rememberSaveable { mutableStateOf(false) }
+    val drafts by produceState(emptyList<Draft>(), Drafts.version) { value = withContext(Dispatchers.IO) { Drafts.list(ctx) } }
     LaunchedEffect(folders) { if (folder != null && folder !in folders) folder = null }
     val shown = remember(docs, query, sort, folder, meta) {
         val base = docs.orEmpty().filter { (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) && (folder == null || FileMeta.folder(it.name) == folder) }
@@ -188,8 +201,11 @@ fun DocsTab(
             ),
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
         )
-        if (!docs.isNullOrEmpty()) FolderChips(folders, folder, docs) { folder = it }
+        if (docs != null && (docs.isNotEmpty() || drafts.isNotEmpty() || showDrafts)) {
+            FolderChips(folders, if (showDrafts) NO_FOLDER else folder, docs, drafts.size, onDrafts = { selection.clear(); showDrafts = !showDrafts }) { showDrafts = false; folder = it }
+        }
         when {
+            showDrafts -> DraftsList(drafts.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }, grid, sort, searching = query.isNotBlank()) { nav.openDraft(it) }
             docs == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             docs.isEmpty() -> Box(Modifier.fillMaxSize().padding(bottom = 110.dp), contentAlignment = Alignment.Center) {
                 EmptyState(s.emptyTitle, s.emptyBody) {
@@ -237,9 +253,12 @@ fun DocsTab(
     }
 }
 
+/** قيمة مش ممكن تبقى اسم فولدر: معناها إن المعروض هو المسودات. */
+private const val NO_FOLDER = "\u0000drafts"
+
 /** فولدرات فوق القائمة: الكل + كل فولدر + جديد. دوسة مطوّلة على الفولدر = تغيير اسم أو حذف. */
 @Composable
-private fun FolderChips(folders: List<String>, current: String?, docs: List<File>, onPick: (String?) -> Unit) {
+private fun FolderChips(folders: List<String>, current: String?, docs: List<File>, drafts: Int, onDrafts: () -> Unit, onPick: (String?) -> Unit) {
     val s = LocalStr.current
     var creating by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -251,6 +270,9 @@ private fun FolderChips(folders: List<String>, current: String?, docs: List<File
         verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp),
     ) {
         item(key = "all") { Chip(s.allFiles, docs.size, current == null, onLong = null) { onPick(null) } }
+        item(key = "drafts") {
+            Box(Modifier.testTag("drafts")) { Chip(s.drafts, drafts, current == NO_FOLDER, onLong = null, icon = Icons.Outlined.EditNote, onClick = onDrafts) }
+        }
         items(folders, key = { "f:$it" }) { f ->
             Box {
                 Chip(f, counts[f] ?: 0, current == f, onLong = { menuFor = f }) { onPick(if (current == f) null else f) }
@@ -277,13 +299,14 @@ private fun FolderChips(folders: List<String>, current: String?, docs: List<File
 }
 
 @Composable
-private fun Chip(label: String, count: Int, on: Boolean, onLong: (() -> Unit)?, onClick: () -> Unit) {
+private fun Chip(label: String, count: Int, on: Boolean, onLong: (() -> Unit)?, icon: ImageVector? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier.clip(RoundedCornerShape(50)).background(if (on) cs.primary else cs.surfaceContainer)
             .combinedClickable(onLongClick = onLong, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = if (on) cs.onPrimary else cs.primary); HGap(6) }
         Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimary else cs.onSurface, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
         HGap(6)
         Text("$count", style = MaterialTheme.typography.labelMedium, color = (if (on) cs.onPrimary else cs.onSurfaceVariant).copy(alpha = 0.8f))

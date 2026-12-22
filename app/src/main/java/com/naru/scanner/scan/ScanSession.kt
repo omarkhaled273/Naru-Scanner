@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.naru.scanner.data.Drafts
 import com.naru.scanner.data.Library
 import com.naru.scanner.data.PublicFolder
 import com.naru.scanner.pdf.IdKind
@@ -28,7 +29,10 @@ import java.io.File
 import java.util.Locale
 
 /** focal = البعد البؤري ÷ قطر الصورة (0 = مش معروف) عشان نحسب نسبة الورقة الحقيقية. */
-class ScanPage(val id: Long, val file: File, quad: Quad, val detected: Boolean, val focal: Float = 0f, val aspect: Float = 0f) {
+class ScanPage(val id: Long, file: File, quad: Quad, val detected: Boolean, val focal: Float = 0f, val aspect: Float = 0f) {
+    /** بيتغيّر لما الصورة تتنقل لفولدر المسودة. */
+    var file: File = file
+        internal set
     var quad by mutableStateOf(quad)
     var rotation by mutableIntStateOf(0)
     var filter by mutableStateOf(Prefs.defaultFilter)
@@ -65,6 +69,48 @@ object ScanSession {
     /** 1 = الحجم الحقيقي. */
     var idScale by mutableFloatStateOf(1f)
 
+    /** المسودة المفتوحة دلوقتي (null = مسح جديد). */
+    var draftId: String? = null
+        private set
+
+    private var draftMark = ""
+
+    private fun mark() = pages.joinToString("|") { p -> p.key() + p.quad.points.joinToString(",") { "${it.x};${it.y}" } } + "/$docName/$idScale/$frontMissing/$idKind"
+
+    /** فيه شغل لسه ماتحفظش؟ (مسودة اتفتحت زي ما هي = لأ) */
+    val unsaved: Boolean get() = pages.isNotEmpty() && (draftId == null || mark() != draftMark)
+
+    /** يحفظ الجلسة كمسودة ويقفلها. الصور بتتنقل من غير نسخ ومن غير ما يتعمل PDF. */
+    suspend fun saveDraft(ctx: Context, name: String) {
+        val first = pages.first()
+        val thumb = runCatching { preview(ctx, first, 420) }.getOrNull()
+        val state = Drafts.ScanState(name, idKind, idScale, frontMissing, pages.toList())
+        val id = draftId ?: Drafts.newId()
+        withContext(Dispatchers.IO) { Drafts.saveScan(ctx, id, state, thumb) }
+        clear(ctx)
+    }
+
+    /** يفتح مسودة مسح أو بطاقة ونكمّل من مكان ما وقفنا. */
+    fun openDraft(ctx: Context, id: String): Boolean {
+        clear(ctx)
+        val st = Drafts.loadScan(ctx, id) { nextId++ } ?: return false
+        idKind = st.kind
+        docName = st.name
+        idScale = st.scale
+        frontMissing = st.frontMissing
+        pages.addAll(st.pages)
+        draftId = id
+        draftMark = mark()
+        return true
+    }
+
+    /** الـ PDF اتعمل خلاص: المسودة بتاعته مالهاش لازمة. */
+    fun finish(ctx: Context) {
+        val d = draftId
+        clear(ctx)
+        if (d != null) Drafts.delete(ctx, d)
+    }
+
     /** شاشة المراجعة المناسبة للوضع الحالي. */
     val reviewRoute: String get() = if (idKind != null) "idcard" else "review"
 
@@ -89,6 +135,7 @@ object ScanSession {
         docName = ""
         idScale = 1f
         frontMissing = false
+        draftId = null
         previews.evictAll()
         dir(ctx).deleteRecursively()
     }
@@ -107,7 +154,7 @@ object ScanSession {
             val bmp = ScanProcessor.decode(ctx, f, if (k != null) 1600 else 1024)
             val d = bmp?.let {
                 // البطاقة: الحواف بتتظبط بدقة، وبنجرب كمان مكان إطار الكاميرا
-                if (k != null) DocDetector.findCard(it, k.aspect, listOfNotNull(hint, guide, guide?.shrink(0.12f))) else DocDetector.detect(it, 1024)
+                if (k != null) DocDetector.findCard(it, k.aspect, guide, hint) else DocDetector.detect(it, 1024)
             }
             bmp?.recycle()
             d

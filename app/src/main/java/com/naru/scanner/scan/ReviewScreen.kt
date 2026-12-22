@@ -60,9 +60,11 @@ import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.RotateRight
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -99,11 +101,12 @@ import com.naru.scanner.i18n.Str
 import com.naru.scanner.settings.Prefs
 import com.naru.scanner.settings.ScanFilter
 import com.naru.scanner.ui.Routes
-import com.naru.scanner.ui.common.ConfirmDialog
 import com.naru.scanner.ui.common.NaruTopBar
 import com.naru.scanner.ui.common.ProgressDialog
 import com.naru.scanner.ui.common.ZoomState
 import com.naru.scanner.ui.common.zoomable
+import com.naru.scanner.ui.viewer.ExportSheet
+import com.naru.scanner.ui.viewer.SheetAction
 import com.naru.scanner.util.MediaSaver
 import com.naru.scanner.util.prettyStamp
 import com.naru.scanner.util.toast
@@ -127,7 +130,7 @@ fun ReviewScreen(nav: NavHostController) {
     val pager = rememberPagerState { pages.size }
     var applyAll by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf<Float?>(null) }
-    var askDiscard by remember { mutableStateOf(false) }
+    var saveMenu by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     // لو فيه أكتر من صفحة بنبدأ بعرض كل الصفحات (ترتيب + اسم الملف) زي CamScanner
@@ -146,10 +149,21 @@ fun ReviewScreen(nav: NavHostController) {
     fun finishTo(route: String) {
         finished = true
         nav.navigate(route) { popUpTo(Routes.HOME) }
-        ScanSession.clear(ctx)
+        ScanSession.finish(ctx)
+    }
+
+    fun saveDraft() {
+        saveMenu = false
+        finished = true
+        scope.launch(Dispatchers.Main) {
+            runCatching { ScanSession.saveDraft(ctx, name) }
+                .onSuccess { ctx.toast(s.draftSaved); nav.popBackStack(Routes.HOME, inclusive = false) }
+                .onFailure { finished = false; ctx.toast(s.problemWith(it.message ?: "")) }
+        }
     }
 
     fun savePdf() {
+        saveMenu = false
         saving = 0f
         scope.launch(Dispatchers.Main) {
             val r = runCatching { ScanSession.savePdf(ctx, name) { saving = it } }
@@ -159,6 +173,7 @@ fun ReviewScreen(nav: NavHostController) {
     }
 
     fun saveImages() {
+        saveMenu = false
         saving = 0f
         scope.launch(Dispatchers.Main) {
             val r = runCatching { ScanSession.saveImages(ctx, name) { saving = it } }
@@ -186,14 +201,14 @@ fun ReviewScreen(nav: NavHostController) {
                     IconButton(onClick = { grid = true }) { Icon(Icons.Outlined.ViewModule, s.allPages) }
                 }
                 Button(
-                    onClick = { savePdf() },
+                    onClick = { saveMenu = true },
                     enabled = pages.isNotEmpty() && saving == null,
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                    modifier = Modifier.padding(end = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.padding(end = 8.dp).testTag("scanSave"),
                 ) {
-                    Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(18.dp))
+                    Icon(Icons.Outlined.SaveAlt, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(s.savePdf, fontWeight = FontWeight.Bold)
+                    Text(s.save, fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -205,7 +220,6 @@ fun ReviewScreen(nav: NavHostController) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ReviewAction(s.addPage, Icons.Outlined.AddAPhoto) { ScanSession.retakeId = null; nav.popBackStack() }
-                        ReviewAction(s.saveImages, Icons.Outlined.Collections) { saveImages() }
                         Spacer(Modifier.weight(1f))
                         Text(
                             s.arrangeHint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -236,7 +250,6 @@ fun ReviewScreen(nav: NavHostController) {
                                 current?.let { ScanSession.retakeId = it.id; nav.popBackStack() }
                             }
                             ReviewAction(s.addPage, Icons.Outlined.AddAPhoto) { ScanSession.retakeId = null; nav.popBackStack() }
-                            ReviewAction(s.saveImages, Icons.Outlined.Collections) { saveImages() }
                             ReviewAction(s.delete, Icons.Outlined.Delete, MaterialTheme.colorScheme.error) {
                                 current?.let { p -> pages.remove(p) }
                             }
@@ -277,13 +290,15 @@ fun ReviewScreen(nav: NavHostController) {
             onDismiss = { renaming = false },
         )
     }
-    if (askDiscard) {
-        ConfirmDialog(
-            title = s.discardScanTitle, text = s.discardScanBody, confirm = s.discard, destructive = true,
-            onConfirm = { askDiscard = false; finished = true; nav.popBackStack(Routes.HOME, false); ScanSession.clear(ctx) },
-            onDismiss = { askDiscard = false },
-        )
-    }
+    if (saveMenu) ExportSheet(
+        s.save,
+        listOf(
+            SheetAction(s.saveAsPdf, Icons.Outlined.PictureAsPdf, Color(0xFFEF4444)) { savePdf() } to s.saveAsPdfScanSub,
+            SheetAction(s.saveAsImages, Icons.Outlined.Collections, Color(0xFF12B886)) { saveImages() } to s.saveAsImagesSub,
+            SheetAction(s.saveDraft, Icons.Outlined.EditNote, Color(0xFFF2A900)) { saveDraft() } to s.saveDraftSub,
+        ),
+        onDismiss = { saveMenu = false },
+    )
 }
 
 /** كل الصفحات في شبكة: اضغط عشان تفتح، واضغط مطوّل واسحب عشان ترتّب. */

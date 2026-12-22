@@ -97,7 +97,8 @@ import androidx.navigation.NavHostController
 import com.naru.scanner.i18n.LocalStr
 import com.naru.scanner.pdf.IdKind
 import com.naru.scanner.settings.Prefs
-import com.naru.scanner.ui.common.ConfirmDialog
+import com.naru.scanner.ui.common.LeaveDialog
+import com.naru.scanner.util.prettyStamp
 import com.naru.scanner.util.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -291,11 +292,12 @@ private fun CameraContent(nav: NavHostController) {
             try {
                 val frame = image.toBitmap()
                 val card = ScanSession.idKind
-                val q = if (card != null) DocDetector.detectCard(frame, card.aspect, 320) else DocDetector.detect(frame, 320)
-                frame.recycle()
                 val rot = image.imageInfo.rotationDegrees
-                val rq = q?.let { rotateQuad(it, rot) }
                 val aspect = if (rot % 180 == 0) image.width.toFloat() / image.height else image.height.toFloat() / image.width
+                // الكارت لازم يكون في مكان الإطار (الإطار بيتلف لاتجاه حساس الكاميرا)
+                val q = if (card != null) DocDetector.detectCard(frame, card.aspect, 320, rotateQuad(guideQuad(card.aspect, aspect), (360 - rot) % 360)) else DocDetector.detect(frame, 320)
+                frame.recycle()
+                val rq = q?.let { rotateQuad(it, rot) }
                 main.execute { onFrame(rq, aspect) }
             } catch (t: Throwable) {
                 // نتجاهل الفريم
@@ -336,7 +338,11 @@ private fun CameraContent(nav: NavHostController) {
         }
     }
 
-    BackHandler(enabled = pages.isNotEmpty() && ScanSession.retakeId == null) { askDiscard = true }
+    fun leave() {
+        if (ScanSession.retakeId != null) { nav.popBackStack(); return }
+        if (ScanSession.unsaved) askDiscard = true else { if (pages.isNotEmpty()) ScanSession.clear(ctx); nav.popBackStack() }
+    }
+    BackHandler(enabled = pages.isNotEmpty() && ScanSession.retakeId == null) { leave() }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
@@ -428,7 +434,7 @@ private fun CameraContent(nav: NavHostController) {
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GlassButton(onClick = { if (pages.isNotEmpty() && ScanSession.retakeId == null) askDiscard = true else nav.popBackStack() }) {
+            GlassButton(onClick = { leave() }) {
                 Icon(Icons.Outlined.Close, s.back, tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
@@ -505,9 +511,19 @@ private fun CameraContent(nav: NavHostController) {
     }
 
     if (askDiscard) {
-        ConfirmDialog(
-            title = s.discardScanTitle, text = s.discardScanBody, confirm = s.discard, destructive = true,
-            onConfirm = { askDiscard = false; ScanSession.clear(ctx); nav.popBackStack() },
+        LeaveDialog(
+            title = s.leaveScanTitle, text = s.leaveScanBody,
+            onDraft = {
+                askDiscard = false
+                busy = true
+                scope.launch(Dispatchers.Main) {
+                    val name = ScanSession.docName.ifBlank { (if (idKind == null) s.scanName else if (idKind == IdKind.PASSPORT) s.idPassportKind else s.idCardKind) + " " + prettyStamp() }
+                    runCatching { ScanSession.saveDraft(ctx, name) }
+                        .onSuccess { ctx.toast(s.draftSaved); nav.popBackStack() }
+                        .onFailure { busy = false; ctx.toast(s.problemWith(it.message ?: "")) }
+                }
+            },
+            onDiscard = { askDiscard = false; ScanSession.clear(ctx); nav.popBackStack() },
             onDismiss = { askDiscard = false },
         )
     }

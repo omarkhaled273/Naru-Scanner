@@ -31,6 +31,9 @@ import com.naru.scanner.i18n.I18n
 import com.naru.scanner.scan.CameraScreen
 import com.naru.scanner.scan.CropScreen
 import com.naru.scanner.scan.ReviewScreen
+import com.naru.scanner.data.Draft
+import com.naru.scanner.data.DraftKind
+import com.naru.scanner.ui.editor.DRAFT
 import com.naru.scanner.ui.editor.EditorScreen
 import com.naru.scanner.pro.Pro
 import com.naru.scanner.ui.pro.ProScreen
@@ -83,6 +86,22 @@ fun NavHostController.openTool(t: Tool, f: File?) {
         Tool.TRASH -> navigate(Routes.TRASH)
         Tool.FIND_PDFS -> navigate(Routes.FOLDERS)
         else -> navigate(f?.let { Routes.own(t, it) } ?: Routes.tool(t, f))
+    }
+}
+
+/** يكمّل مسودة من مكان ما وقفت. */
+fun NavHostController.openDraft(d: Draft) {
+    val s = I18n.s
+    when (d.kind) {
+        DraftKind.EDIT -> {
+            val src = d.source
+            if (src == null || !src.exists()) context.toast(s.draftNoSource) else navigate(Routes.edit(src, DRAFT + d.id))
+        }
+        else -> if (ScanSession.openDraft(context, d.id)) {
+            // الكاميرا تحت شاشة المراجعة عشان "إضافة صفحة" و"إعادة تصوير" يشتغلوا زي العادي
+            navigate(Routes.CAMERA)
+            navigate(ScanSession.reviewRoute)
+        } else context.toast(s.draftBroken)
     }
 }
 

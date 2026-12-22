@@ -111,7 +111,7 @@ fun distToSegment(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Flo
 }
 
 /** المستند + تاريخ التعديلات (تراجع/إعادة). */
-class EditorState(initial: EDoc, firstId: Long = 1L) {
+class EditorState(initial: EDoc, firstId: Long = 1L, startDirty: Boolean = false) {
     var doc by mutableStateOf(initial)
         private set
     private val undoStack = ArrayDeque<EDoc>()
@@ -120,11 +120,12 @@ class EditorState(initial: EDoc, firstId: Long = 1L) {
         private set
     var canRedo by mutableStateOf(false)
         private set
-    var dirty by mutableStateOf(false)
+    var dirty by mutableStateOf(startDirty)
         private set
     private var nextId = firstId
 
     fun newId(): Long = nextId++
+    val peekId: Long get() = nextId
 
     /** نحفظ نسخة قبل أي تغيير (مرة واحدة في بداية كل حركة). */
     fun checkpoint() {

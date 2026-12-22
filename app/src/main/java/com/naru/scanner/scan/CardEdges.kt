@@ -15,6 +15,9 @@ object CardEdges {
     /** الأبعاد بالمللي: قد إيه بندوّر برّه وجوه الحافة الحالية. */
     private const val OUT = 9f
     private const val IN = 5f
+    /** صورة مقصوصة على الكارت: مفيش كتير برّه، والميل ممكن يدخّل الحافة لجوه أكتر. */
+    private const val FOUT = 5f
+    private const val FIN = 13f
     private const val STEP = 0.12f
     private const val WIN = 2.2f
     private const val N = 72
@@ -24,32 +27,96 @@ object CardEdges {
     /** score من 0 لـ 1: قد إيه الأضلاع الأربعة واقفة على حافة حقيقية بين السطح والكارت. */
     class Result(val quad: Quad, val score: Float)
 
-    /** بيظبط كل الاحتمالات (التحديد، إطار الكاميرا…) وبيرجع أحسن واحد حوافه واضحة. */
-    fun find(bitmap: Bitmap, aspect: Float, seeds: List<Quad>): Result? {
+    /**
+     * بيظبط كل الاحتمالات (التحديد، إطار الكاميرا…) وبيرجع أحسن واحد حوافه واضحة.
+     * guide = إطار الكاميرا: الكارت لازم يكون قريب منه، فالصورة الشخصية اللي على الكارت ماتتحسبش كارت.
+     */
+    fun find(bitmap: Bitmap, aspect: Float, seeds: List<Quad>, guide: Quad? = null): Result? {
         val w = bitmap.width
         val h = bitmap.height
         if (w < 200 || h < 200) return null
         val px = IntArray(w * h)
         bitmap.getPixels(px, 0, w, 0, 0, w, h)
         val img = Img(px, w, h)
-        val bg = surface(px, w, h)
+
+        // صورة جاهزة مقصوصة على الكارت (من المعرض): الكارت مالي الصورة كلها تقريباً
+        val tight = guide == null && aspectError(Quad.FULL, w, h, aspect) < 0.15f
+        if (tight) {
+            val bg = surface(px, w, h, guide, 0.02f)
+            var best: Result? = null
+            var bestV = 0f
+            if (bg.isNotEmpty()) for (f in floatArrayOf(0.01f, 0.05f, 0.09f)) {
+                val r = settle(img, bg, Quad.inset(f), aspect, frame = true) ?: continue
+                val e = aspectError(r.quad, w, h, aspect)
+                val v = r.score * kotlin.math.exp(-(e / 0.08f) * (e / 0.08f)) * area(r.quad)
+                if (r.score > 0.12f && e < 0.13f && area(r.quad) > 0.55f && v > bestV) { best = r; bestV = v }
+            }
+            val other = normal(img, seeds, aspect, null)
+            if (other != null && other.score > 0.6f && area(other.quad) > 0.2f && (best == null || other.score > best.score + 0.25f)) return other
+            return best?.let { Result(it.quad, 1f) } ?: Result(Quad.inset(0.004f), 1f)
+        }
+        return normal(img, seeds, aspect, guide)
+    }
+
+    private fun normal(img: Img, seeds: List<Quad>, aspect: Float, guide: Quad?): Result? {
+        val bg = surface(img.px, img.w, img.h, guide)
+        if (bg.isEmpty()) return null
         var best: Result? = null
         val seen = ArrayList<Quad>()
         for (s in seeds) {
             if (seen.any { it.maxDelta(s) < 0.006f }) continue
             seen.add(s)
-            var q = s
-            var ok = true
-            // كام مرة ورا بعض: كل مرة من مكان أدق
-            for (i in 0 until 3) { val r = pass(img, bg, q, aspect, last = false); if (r == null) { ok = false; break }; val moved = r.quad.maxDelta(q); q = r.quad; if (moved < 0.002f) break }
-            if (!ok) continue
-            val r = pass(img, bg, q, aspect, last = true) ?: continue
+            val r = settle(img, bg, s, aspect, frame = false) ?: continue
+            if (guide != null && !near(r.quad, guide)) continue
             // النسبة لازم تطلع نسبة كارت
-            val e = aspectError(r.quad, w, h, aspect)
+            val e = aspectError(r.quad, img.w, img.h, aspect)
             val score = r.score * kotlin.math.exp(-(e / 0.11f) * (e / 0.11f))
             if (best == null || score > best.score) best = Result(r.quad, score)
         }
         return best
+    }
+
+    /** كام مرة ورا بعض: كل مرة من مكان أدق. */
+    private fun settle(img: Img, bg: List<FloatArray>, seed: Quad, aspect: Float, frame: Boolean): Result? {
+        var q = seed
+        for (i in 0 until 3) {
+            val r = pass(img, bg, q, aspect, last = false, frame = frame) ?: return null
+            val moved = r.quad.maxDelta(q)
+            q = r.quad
+            if (moved < 0.002f) break
+        }
+        return pass(img, bg, q, aspect, last = true, frame = frame)
+    }
+
+    fun area(q: Quad): Float {
+        val p = q.points
+        var a = 0f
+        for (i in 0 until 4) { val u = p[i]; val v = p[(i + 1) % 4]; a += u.x * v.y - v.x * u.y }
+        return abs(a) / 2f
+    }
+
+    /** الشكل ده في مكان إطار الكاميرا وبحجمه تقريباً؟ (التقاطع ÷ الاتحاد) */
+    fun near(q: Quad, guide: Quad): Boolean {
+        fun inside(q: Quad, x: Float, y: Float): Boolean {
+            val p = q.points
+            var pos = 0
+            var neg = 0
+            for (i in 0 until 4) {
+                val a = p[i]; val b = p[(i + 1) % 4]
+                val c = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)
+                if (c > 0) pos++ else if (c < 0) neg++
+            }
+            return pos == 0 || neg == 0
+        }
+        var both = 0
+        var any = 0
+        for (yi in 0 until 48) for (xi in 0 until 48) {
+            val x = (xi + 0.5f) / 48; val y = (yi + 0.5f) / 48
+            val a = inside(q, x, y); val b = inside(guide, x, y)
+            if (a && b) both++
+            if (a || b) any++
+        }
+        return any > 0 && both.toFloat() / any > 0.42f
     }
 
     /** الفرق عن نسبة الكارت: بالمنظور أو بالطول والعرض العاديين (حساب المنظور من غير بُعد بؤري ممكن يشطح). */
@@ -66,7 +133,7 @@ object CardEdges {
      * كارت بإطار أبيض على مفرش فيه أبيض: الإطار شبه السطح، فالخط ممكن يقف على الرسمة اللي جوه.
      * لو فيه برّه الخط ده خط تاني مستقيم والكارت جوّاه أفتح من السطح، يبقى هو الحافة الحقيقية.
      */
-    private fun outer(rgb: FloatArray, ok: BooleanArray, nd: Int, line: FloatArray): FloatArray? {
+    private fun outer(rgb: FloatArray, ok: BooleanArray, nd: Int, line: FloatArray, far: Float): FloatArray? {
         val win = (0.9f / STEP).toInt()
         val cum = Array(N) { i ->
             val c = FloatArray((nd + 1) * 3)
@@ -84,7 +151,7 @@ object CardEdges {
             var sr = 0f; var sg = 0f; var sb = 0f; var sum = 0f
             for (i in 0 until N) {
                 val s = 0.08f + 0.84f * i / (N - 1)
-                val j = ((a + b * s + OUT) / STEP + 0.5f).toInt()
+                val j = ((a + b * s + far) / STEP + 0.5f).toInt()
                 if (j - win < 0 || j + win > nd || !ok[i * nd + j - win]) continue
                 val c = cum[i]
                 val r = (c[(j + win) * 3] - 2 * c[j * 3] + c[(j - win) * 3]) / win
@@ -104,9 +171,13 @@ object CardEdges {
         return if (bestO * STEP >= 1.4f) best else null
     }
 
-    /** ألوان السطح اللي تحت الكارت، من حواف الصورة. */
-    fun surface(px: IntArray, w: Int, h: Int, k: Int = 8): List<FloatArray> {
-        val rw = max(2, (min(w, h) * 0.05f).toInt())
+    /**
+     * ألوان السطح اللي تحت الكارت، من حواف الصورة. لو الكارت نفسه واصل للحافة، ألوانه بتظهر هناك كمان:
+     * أي لون موجود في نص الصورة (جوه الكارت) بنفس الكثرة مش بيتحسب سطح.
+     */
+    fun surface(px: IntArray, w: Int, h: Int, guide: Quad? = null, ring: Float = 0.05f, k: Int = 9): List<FloatArray> {
+        fun rgb(c: Int) = floatArrayOf(((c shr 16) and 0xFF).toFloat(), ((c shr 8) and 0xFF).toFloat(), (c and 0xFF).toFloat())
+        val rw = max(2, (min(w, h) * ring).toInt())
         val step = max(1, (2 * (w + h) * rw) / 3000)
         val v = ArrayList<FloatArray>()
         var n = 0
@@ -115,14 +186,45 @@ object CardEdges {
             var x = 0
             while (x < w) {
                 if (!edge && x == rw) x = w - rw
-                if (n++ % step == 0) { val c = px[y * w + x]; v.add(floatArrayOf(((c shr 16) and 0xFF).toFloat(), ((c shr 8) and 0xFF).toFloat(), (c and 0xFF).toFloat())) }
+                if (n++ % step == 0) v.add(rgb(px[y * w + x]))
                 x++
             }
         }
-        return centers(v, k)
+        if (v.size < k * 4) return emptyList()
+        val c = centers(v, k)
+        // نص الكارت
+        val cx = guide?.let { g -> g.points.map { it.x }.average().toFloat() } ?: 0.5f
+        val cy = guide?.let { g -> g.points.map { it.y }.average().toFloat() } ?: 0.5f
+        val hw = guide?.let { g -> (g.tr.x - g.tl.x) * 0.36f } ?: 0.2f
+        val hh = guide?.let { g -> (g.bl.y - g.tl.y) * 0.36f } ?: 0.2f
+        val x0 = ((cx - hw) * w).toInt().coerceIn(0, w - 1); val x1 = ((cx + hw) * w).toInt().coerceIn(0, w - 1)
+        val y0 = ((cy - hh) * h).toInt().coerceIn(0, h - 1); val y1 = ((cy + hh) * h).toInt().coerceIn(0, h - 1)
+        val nr = IntArray(k)
+        val ni = IntArray(k)
+        fun nearest(p: FloatArray): Pair<Int, Float> {
+            var bi = 0
+            var bd = Float.MAX_VALUE
+            for (i in c.indices) {
+                val d0 = p[0] - c[i][0]; val d1 = p[1] - c[i][1]; val d2 = p[2] - c[i][2]
+                val d = d0 * d0 + d1 * d1 + d2 * d2
+                if (d < bd) { bd = d; bi = i }
+            }
+            return bi to sqrt(bd)
+        }
+        for (p in v) nr[nearest(p).first]++
+        var total = 0
+        val sx = max(1, (x1 - x0) / 50)
+        val sy = max(1, (y1 - y0) / 50)
+        for (y in y0..y1 step sy) for (x in x0..x1 step sx) {
+            total++
+            val (i, d) = nearest(rgb(px[y * w + x]))
+            if (d < 26f) ni[i]++
+        }
+        return c.filterIndexed { i, _ -> nr[i] >= v.size * 0.004f && ni[i].toFloat() / total < 0.6f * nr[i] / v.size }
     }
 
-    private fun pass(img: Img, bg: List<FloatArray>, q: Quad, aspect: Float, last: Boolean): Result? {
+    /** frame = الصورة مقصوصة على الكارت: الضلع اللي مش باين حافته يبقى هو حافة الصورة. */
+    private fun pass(img: Img, bg: List<FloatArray>, q: Quad, aspect: Float, last: Boolean, frame: Boolean): Result? {
         // الضلع الطويل بالمللي (بطاقة 85.6، جواز 125): بنحسبه من النسبة
         val long = if (aspect > 1.5f) 85.6f else 125f
         val p = listOf(q.tl, q.tr, q.br, q.bl).map { doubleArrayOf(it.x.toDouble() * img.w, it.y.toDouble() * img.h) }
@@ -132,14 +234,15 @@ object CardEdges {
         val mh = if (wide) long / aspect else long
         val m = homography(mw.toDouble(), mh.toDouble(), p) ?: return null
 
-        val nd = ((OUT + IN) / STEP).toInt() + 1
+        val far = if (frame) FOUT else OUT
+        val nd = ((if (frame) FOUT + FIN else OUT + IN) / STEP).toInt() + 1
         val rgb = Array(4) { FloatArray(N * nd * 3) }
         val ok = Array(4) { BooleanArray(N * nd) }
         val out = DoubleArray(2)
         for (side in 0 until 4) for (i in 0 until N) {
             val s = 0.08f + 0.84f * i / (N - 1)
             for (j in 0 until nd) {
-                val t = -OUT + j * STEP
+                val t = -far + j * STEP
                 val x: Float
                 val y: Float
                 when (side) {
@@ -158,7 +261,7 @@ object CardEdges {
 
         val lines = arrayOfNulls<FloatArray>(4)   // (a, b): t = a + b*s
         val insets = FloatArray(4)
-        val outEnd = ((OUT - 3.2f) / STEP).toInt()
+        val outEnd = ((far - 3.2f) / STEP).toInt()
         var score = 0f
         for (side in 0 until 4) {
             val dist = FloatArray(N * nd) { k -> if (ok[side][k]) away(rgb[side][k * 3], rgb[side][k * 3 + 1], rgb[side][k * 3 + 2], bg) else -1f }
@@ -166,8 +269,8 @@ object CardEdges {
             var ns = 0f
             var nc = 0
             for (i in 0 until N) for (j in 0 until outEnd step 3) { val v = dist[i * nd + j]; if (v >= 0) { ns += v; nc++ } }
-            if (nc < 60) continue
-            val need = max(9f, ns / nc * 1.6f)
+            if (nc < 60 && !frame) continue
+            val need = if (nc < 60) 14f else max(9f, ns / nc * 1.6f)
             val win = (WIN / STEP).toInt()
             val pts = ArrayList<FloatArray>()
             val cum = FloatArray(nd + 1)
@@ -185,11 +288,11 @@ object CardEdges {
                     if (v > best) { best = v; bj = j }
                 }
                 if (bj < 0 || best < need) continue
-                pts.add(floatArrayOf(0.08f + 0.84f * i / (N - 1), -OUT + bj * STEP, best))
+                pts.add(floatArrayOf(0.08f + 0.84f * i / (N - 1), -far + bj * STEP, best))
             }
             if (pts.size < N * 0.4f) continue
             var line = robust(pts) ?: continue
-            val o = outer(rgb[side], ok[side], nd, line)
+            val o = outer(rgb[side], ok[side], nd, line, far)
             if (o != null) line = o
             lines[side] = line
             if (o != null) {
@@ -209,7 +312,7 @@ object CardEdges {
         fun off(side: Int, s: Float): Float {
             val l = lines[side]
             val v = if (l != null) l[0] + l[1] * s else 0f
-            return if (!last) v else v + (if (l != null) insets[side] else 0.5f)
+            return if (!last) v else v + (if (l != null) insets[side] else if (frame) 0f else 0.5f)
         }
         fun pts(side: Int): Pair<DoubleArray, DoubleArray> {
             fun at(s: Float): DoubleArray {
@@ -226,13 +329,13 @@ object CardEdges {
         val e = Array(4) { pts(it) }
         val corners = listOf(3 to 0, 0 to 1, 1 to 2, 2 to 3).map { (a, b) -> cross(e[a], e[b]) ?: return null }
         val home = listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(mw.toDouble(), 0.0), doubleArrayOf(mw.toDouble(), mh.toDouble()), doubleArrayOf(0.0, mh.toDouble()))
-        if (corners.indices.any { d(corners[it], home[it]) > 9.0 }) return null
+        if (corners.indices.any { d(corners[it], home[it]) > (if (frame) 19.0 else 9.0) }) return null
         val r = corners.map { c ->
             map(m, c[0], c[1], out)
             PointF((out[0] / img.w).toFloat().coerceIn(0f, 1f), (out[1] / img.h).toFloat().coerceIn(0f, 1f))
         }
         // ضلع مش باين = مش متأكدين من الشكل كله
-        for (l in lines) if (l == null) score *= 0.6f
+        if (!frame) for (l in lines) if (l == null) score *= 0.6f
         return Result(Quad(r[0], r[1], r[2], r[3]), score)
     }
 
@@ -279,7 +382,7 @@ object CardEdges {
             val ds = p[j][0] - p[i][0]
             if (ds < 0.15f) continue
             val b = (p[j][1] - p[i][1]) / ds
-            if (abs(b) > 9f) continue
+            if (abs(b) > 14f) continue
             val a = p[i][1] - b * p[i][0]
             val n = p.count { abs(it[1] - a - b * it[0]) < 0.4f }
             if (n > score) { score = n; best = floatArrayOf(a, b) }
