@@ -104,7 +104,7 @@ object DocDetector {
         val d = boxBlur(dist, w, h, 2)
         val fine = boxBlur(IntArray(w * h) { i -> (dist[i] * 2).coerceAtMost(255) }, w, h, 1)
         for (t in intArrayOf(28, 42, 62)) {
-            val f = fit(BooleanArray(w * h) { d[it] > t }, fine, w, h) ?: continue
+            val f = fit(BooleanArray(w * h) { d[it] > t }, fine, w, h, votes = 0.5) ?: continue
             val q = Quad.ordered(f.quad.map { PointF(((it[0] + 0.5) / w).toFloat().coerceIn(0f, 1f), ((it[1] + 0.5) / h).toFloat().coerceIn(0f, 1f)) })
             if (valid(q, w.toFloat() / h)) cands.add(q)
         }
@@ -117,7 +117,9 @@ object DocDetector {
         return cands.mapNotNull { q ->
             val r = ScanProcessor.pageAspect(q, w, h, 0f).let { if (it < 1f) 1f / it else it }
             val e = abs(kotlin.math.ln(r / aspect))
-            if (e > 0.22f) null else q to area(q) * (1f - 2f * e)
+            // الكارت لازم يبقى كله جوه الكادر: أي شكل لازق في حافة الصورة يبقى السطح مش الكارت
+            val inside = q.points.all { it.x in 0.012f..0.988f && it.y in 0.012f..0.988f }
+            if (e > 0.22f || !inside) null else q to area(q) * (1f - 2f * e)
         }.maxByOrNull { it.second }?.first
     }
 
@@ -179,7 +181,8 @@ object DocDetector {
 
     // ───────────────────────── تركيب الرباعي ─────────────────────────
 
-    private fun fit(mask: BooleanArray, fine: IntArray, w: Int, h: Int): Fit? {
+    /** votes = تخفيف شرط طول الضلع (الكارت ضلعه الصغير قصير في الصورة). */
+    private fun fit(mask: BooleanArray, fine: IntArray, w: Int, h: Int, votes: Double = 1.0): Fit? {
         val r = max(2, (min(w, h) / 160f).roundToInt())
         val opened = dilate(erode(mask, w, h, r), w, h, r)
         val (compRaw, area) = largestComponent(opened, w, h) ?: return null
@@ -198,7 +201,7 @@ object DocDetector {
             }
         }
         if (n < 20) return null
-        val lines = ArrayList(houghLines(ex, ey, n, w, h))
+        val lines = ArrayList(houghLines(ex, ey, n, w, h, votes))
         lines.add(Line(Math.PI / 2, 0.0))
         lines.add(Line(Math.PI / 2, (h - 1).toDouble()))
         lines.add(Line(0.0, 0.0))
@@ -257,7 +260,7 @@ object DocDetector {
         return Fit(clamped, polyArea(clamped))
     }
 
-    private fun houghLines(xs: IntArray, ys: IntArray, n: Int, w: Int, h: Int): List<Line> {
+    private fun houghLines(xs: IntArray, ys: IntArray, n: Int, w: Int, h: Int, votes: Double): List<Line> {
         val nth = 180
         val diag = ceil(hypot(w.toDouble(), h.toDouble())).toInt()
         val nr = 2 * diag + 1
@@ -284,7 +287,7 @@ object DocDetector {
             }
             sm[t * nr + r] = sum
         }
-        val thr = 9.0 * max(12.0, 0.04 * max(w, h))
+        val thr = 9.0 * max(12.0, 0.04 * max(w, h)) * votes
         val out = ArrayList<Line>()
         repeat(18) {
             var bi = -1

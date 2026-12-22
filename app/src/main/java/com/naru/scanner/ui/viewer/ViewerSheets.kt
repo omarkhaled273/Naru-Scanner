@@ -71,7 +71,7 @@ fun ToolsSheet(groups: List<Pair<String, List<SheetAction>>>, onDismiss: () -> U
     val s = LocalStr.current
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp,
     ) {
         Column(
             Modifier.fillMaxWidth().testTag("toolsSheet").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 20.dp),
@@ -115,7 +115,7 @@ private fun ActionCard(a: SheetAction, modifier: Modifier) {
 fun ExportSheet(title: String, items: List<Pair<SheetAction, String>>, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp,
     ) {
         Column(
             Modifier.fillMaxWidth().testTag("exportSheet").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 20.dp),
@@ -148,7 +148,7 @@ fun PagesSheet(session: PdfSession, current: Int, bookmarks: Set<Int>, night: Bo
     val pages = if (marks) bookmarks.sorted() else (0 until session.pageCount).toList()
     ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp,
     ) {
         Column(Modifier.fillMaxWidth().testTag("pagesSheet").navigationBarsPadding()) {
             Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {

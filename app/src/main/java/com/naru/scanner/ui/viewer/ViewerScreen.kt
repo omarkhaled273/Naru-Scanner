@@ -322,10 +322,12 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                 subtitle = pageCount?.let { s.pages(it) + if (viewOnly) "  •  " + s.viewOnly else "" },
                 onBack = { nav.popBackStack() },
             ) {
+                // أيقونات أصغر شوية عشان اسم الملف ياخد مساحته
+                val small = Modifier.size(42.dp)
                 if (ready != null) {
-                    IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, s.vSearch) }
-                    IconButton(onClick = { Prefs.night = !Prefs.night }) { Icon(if (Prefs.night) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, s.vNight) }
-                    if (track) IconButton(onClick = {
+                    IconButton(modifier = small, onClick = { searching = true }) { Icon(Icons.Outlined.Search, s.vSearch) }
+                    IconButton(modifier = small, onClick = { Prefs.night = !Prefs.night }) { Icon(if (Prefs.night) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, s.vNight) }
+                    if (track) IconButton(modifier = small, onClick = {
                         val on = FileMeta.toggleBookmark(file.name, page)
                         ctx.toast(if (on) s.vBookmarkOn else s.vBookmarkOff)
                     }) {
@@ -333,7 +335,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                         Icon(if (on) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, s.vBookmark, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                source?.let { src -> IconButton(onClick = { ctx.shareFiles(listOf(src)) }) { Icon(Icons.Outlined.Share, s.share) } }
+                source?.let { src -> IconButton(modifier = small, onClick = { ctx.shareFiles(listOf(src)) }) { Icon(Icons.Outlined.Share, s.share) } }
             }
         },
         bottomBar = {

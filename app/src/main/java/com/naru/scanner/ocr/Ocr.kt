@@ -128,7 +128,7 @@ object Ocr {
                 val bw = (r - l + 1) * s
                 val top = y * s
                 y = e
-                if (bh < 2 * s || bh > b.height * 0.09f || bw < bh * 1.2f || n < 10) continue
+                if (bh < 2 * s || bh > maxOf(b.width, b.height) * 0.09f || bw < bh * 1.2f || n < 10) continue
                 tries++
                 band(b, lines, l * s - 12, top - 12, l * s + bw + 12, top + bh + 12)
             }

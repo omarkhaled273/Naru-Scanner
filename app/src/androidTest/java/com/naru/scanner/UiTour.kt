@@ -111,6 +111,13 @@ class UiTour {
     private fun tool(title: String) {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(title))
         pause(400)
+        // الكارت ممكن يقف ورا الشريط اللي تحت: نرفعه شوية
+        val y = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.center.y
+        val h = ctx.resources.displayMetrics.heightPixels
+        if (y > h * 0.7f) {
+            compose.onNode(hasScrollAction()).performTouchInput { swipe(Offset(width * 0.5f, height * 0.6f), Offset(width * 0.5f, height * 0.35f), 600) }
+            pause(500)
+        }
         compose.onNodeWithText(title).performClick()
         pause()
     }
@@ -434,7 +441,7 @@ class UiTour {
             tap("تصدير")
             shot("x08_export")
             back()
-            desc("الصفحة اللي بعدها"); desc("الصفحة اللي بعدها")
+            desc("الصفحة اللي بعد"); desc("الصفحة اللي بعد")
             assertEquals(1, count("3 / 8"))
             desc("علامة مرجعية")
             tag("pagePill")
