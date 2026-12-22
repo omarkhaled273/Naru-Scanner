@@ -100,6 +100,7 @@ class ToolStyles {
     var mark by mutableStateOf(EItem(0, 0, ItemType.MARK, 0f, 0f, color = 0xFFFFE600.toInt()))
     var cover by mutableStateOf(EItem(0, 0, ItemType.WHITEOUT, 0f, 0f, fill = 0xFFFFFFFF.toInt()))
     var coverAuto by mutableStateOf(true)
+    val redact = EItem(0, 0, ItemType.WHITEOUT, 0f, 0f, fill = 0xFF000000.toInt(), secure = true)
     var noteColor by mutableIntStateOf(0xFFF2A900.toInt())
 
     fun penStyle(): EItem = if (useMarker) marker else pen
@@ -378,6 +379,7 @@ fun ToolPanel(tool: Tool, st: ToolStyles, onFont: () -> Unit) {
         Tool.MARK -> s.hintMark
         Tool.NOTE -> s.hintNote
         Tool.COVER -> s.hintCover
+        Tool.REDACT -> s.hintRedact
         else -> ""
     }
     var sub by remember(tool) { mutableIntStateOf(0) }

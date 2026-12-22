@@ -18,7 +18,7 @@ android {
         targetSdk = 36
         // كل بناء على GitHub رقمه أكبر من اللي قبله (جوجل بلاي بيطلب كده)
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "1.0"
+        versionName = "1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // نسخة المتجر: من غير زرار تجربة Pro
@@ -31,6 +31,8 @@ android {
             ?: if (store) "ca-app-pub-4986843562930669/5555716910" else "ca-app-pub-3940256099942544/2247696110"
         manifestPlaceholders["admobAppId"] = admobApp
         buildConfigField("String", "ADMOB_NATIVE", "\"$admobNative\"")
+        // مكتبة قراءة النص: معالجات الموبايلات + المحاكي
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     // debug: مفتاح تجريبي ثابت (نفس اللي في Naru DM).
@@ -75,6 +77,8 @@ android {
     }
 
     packaging {
+        // نسخة GitHub: مكتبات مضغوطة (تحميل أصغر). نسخة المتجر: من غير ضغط (شرط صفحات 16 KB)
+        jniLibs.useLegacyPackaging = (project.findProperty("naru.store") as String?) != "true"
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/{DEPENDENCIES,LICENSE*,NOTICE*}"
@@ -118,6 +122,8 @@ dependencies {
     implementation("com.android.billingclient:billing-ktx:8.0.0")
     // مكتبة الإعلانات بتشيل ListenableFuture اللي CameraX محتاجها: بنرجّعها
     implementation("com.google.guava:guava:33.2.1-android")
+    // قراءة النص من الصور على الموبايل (عربي + إنجليزي). ملفات اللغة في assets/tessdata
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     // إعلانات Native خفيفة (AdMob) + موافقة المستخدم (UMP)
     implementation("com.google.android.gms:play-services-ads:25.4.0")
     implementation("com.google.android.ump:user-messaging-platform:3.2.0")

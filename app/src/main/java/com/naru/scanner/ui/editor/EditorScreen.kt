@@ -28,6 +28,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.automirrored.outlined.BrandingWatermark
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -109,7 +111,7 @@ private class Loaded(val session: PdfSession, val doc: EDoc, val firstId: Long)
 
 /** محرر PDF: كل أدوات التعديل في مكان واحد. */
 @Composable
-fun EditorScreen(nav: NavHostController, file: File) {
+fun EditorScreen(nav: NavHostController, file: File, start: String = "") {
     val s = LocalStr.current
     val loaded by produceState<Result<Loaded>?>(null, file.absolutePath) {
         value = runCatching {
@@ -137,7 +139,7 @@ fun EditorScreen(nav: NavHostController, file: File) {
         }
         else -> {
             val d = l.getOrThrow()
-            EditorContent(nav, file, d.session, d.doc, d.firstId)
+            EditorContent(nav, file, d.session, d.doc, d.firstId, start)
         }
     }
 }
@@ -145,7 +147,7 @@ fun EditorScreen(nav: NavHostController, file: File) {
 private enum class TextTarget { NEW, EDIT }
 
 @Composable
-private fun EditorContent(nav: NavHostController, file: File, session: PdfSession, doc0: EDoc, firstId: Long) {
+private fun EditorContent(nav: NavHostController, file: File, session: PdfSession, doc0: EDoc, firstId: Long, start: String) {
     val ctx = LocalContext.current
     val s = LocalStr.current
     val scope = rememberCoroutineScope()
@@ -154,9 +156,22 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
     val styles = remember { ToolStyles() }
     val edit = remember { PanelEdit(state) }
     val vs = remember { ViewState() }
-    var tool by remember { mutableStateOf(Tool.SELECT) }
+    // start = الأداة اللي تتفتح على طول + رقم الصفحة، مثلاً "sign@2"
+    val startTool = remember { start.substringBefore('@') }
+    var tool by remember {
+        mutableStateOf(
+            when (startTool) {
+                "redact" -> if (Pro.active) Tool.REDACT else Tool.SELECT
+                "text" -> Tool.TEXT
+                "mark" -> Tool.MARK
+                "pen" -> Tool.PEN
+                "note" -> if (Pro.active) Tool.NOTE else Tool.SELECT
+                else -> Tool.SELECT
+            },
+        )
+    }
     var selectedId by remember { mutableStateOf<Long?>(null) }
-    var cur by remember { mutableIntStateOf(0) }
+    var cur by remember { mutableIntStateOf(start.substringAfter('@', "0").toIntOrNull() ?: 0) }
     val doc = state.doc
     cur = cur.coerceIn(0, doc.pages.size - 1)
     val page = doc.pages[cur]
@@ -166,7 +181,7 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
     var textDlg by remember { mutableStateOf<Triple<TextTarget, Offset, Long>?>(null) }
     var noteDlg by remember { mutableStateOf<Triple<Boolean, Offset, Long>?>(null) }
     var fontFor by remember { mutableStateOf<Long?>(null) } // -1 = أداة النص
-    var signOpen by remember { mutableStateOf(false) }
+    var signOpen by rememberSaveable { mutableStateOf(startTool == "sign") }
     var askSave by remember { mutableStateOf(false) }
     var askDiscard by remember { mutableStateOf(false) }
     var saveFirst by remember { mutableStateOf(false) }
@@ -487,7 +502,7 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
         AlertDialog(
             onDismissRequest = { askSave = false },
             title = { Text(s.saveChanges) },
-            text = { Text(s.saveChangesBody) },
+            text = { Text(if (doc.items.any { it.secure }) s.saveRedactBody else s.saveChangesBody) },
             confirmButton = { TextButton(onClick = { askSave = false; save(false) }) { Text(s.newCopy) } },
             dismissButton = { TextButton(onClick = { askSave = false; save(Library.isInLibrary(ctx, file)) }) { Text(s.replaceOriginal) } },
         )
@@ -512,7 +527,7 @@ private fun EditorContent(nav: NavHostController, file: File, session: PdfSessio
 }
 
 /** أدوات التعديل المتقدمة (Pro). */
-private val PRO_TOOLS = setOf(Tool.SHAPE, Tool.NOTE, Tool.COVER)
+private val PRO_TOOLS = setOf(Tool.SHAPE, Tool.NOTE, Tool.COVER, Tool.REDACT)
 
 @Composable
 private fun ToolBar(selected: Tool, onPick: (Tool) -> Unit) {
@@ -527,6 +542,7 @@ private fun ToolBar(selected: Tool, onPick: (Tool) -> Unit) {
         Triple(Tool.NOTE, s.toolNote, Icons.Outlined.ChatBubbleOutline),
         Triple(Tool.IMAGE, s.toolImage, Icons.Outlined.Image),
         Triple(Tool.COVER, s.toolCover, Icons.Outlined.FormatPaint),
+        Triple(Tool.REDACT, s.toolRedact, Icons.Outlined.VisibilityOff),
         Triple(Tool.PAGES, s.toolPages, Icons.Outlined.Layers),
     )
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)) {

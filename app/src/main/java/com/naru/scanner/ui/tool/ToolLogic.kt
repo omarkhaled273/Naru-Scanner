@@ -20,6 +20,10 @@ import com.naru.scanner.pdf.PageFit
 import com.naru.scanner.pdf.PasswordRequired
 import com.naru.scanner.pdf.PdfOps
 import com.naru.scanner.pdf.PdfSession
+import com.naru.scanner.pdf.PdfTools
+import com.naru.scanner.pdf.PhotoGrid
+import com.naru.scanner.ocr.OcrLang
+import com.naru.scanner.settings.ScanFilter
 import com.naru.scanner.pdf.Progress
 import com.naru.scanner.pdf.TextBitmap
 import com.naru.scanner.pdf.UserError
@@ -58,6 +62,13 @@ class ToolOptions(val tool: Tool) {
 
     var fit by mutableStateOf(PageFit.IMAGE)
 
+    var grid by mutableStateOf(PhotoGrid.FOUR)
+    var gridFill by mutableStateOf(false)
+    var gridRepeat by mutableStateOf(false)
+
+    var shadow by mutableStateOf(ScanFilter.ENHANCED)
+    var ocrLang by mutableStateOf(OcrLang.BOTH)
+
     var splitMode by mutableStateOf(SplitMode.RANGES)
     var ranges by mutableStateOf("")
     var everyN by mutableStateOf("1")
@@ -80,7 +91,9 @@ class ToolOptions(val tool: Tool) {
     var unlockPw by mutableStateOf("")
 
     fun actionLabel(s: Str): String = when (tool) {
-        Tool.IMAGES_TO_PDF -> s.aImages
+        Tool.IMAGES_TO_PDF, Tool.PHOTOS_A4 -> s.aImages
+        Tool.SHADOWS -> s.aShadows
+        Tool.SEARCHABLE -> s.aSearchable
         Tool.EXTRACT_IMAGES, Tool.PDF_TO_IMAGES -> if (extractMode == ExtractMode.ORIGINAL) s.aExtract else s.aRender
         Tool.MERGE -> s.aMerge
         Tool.SPLIT -> if (splitMode == SplitMode.RANGES) s.aExtractPages else s.aSplit
@@ -125,6 +138,34 @@ suspend fun execute(
             val f = Library.newFile(ctx, o.outName.ifBlank { s.sufImages + " " + prettyStamp() })
             PdfOps.imagesToPdf(ctx, images, f, o.fit, progress)
             ToolResult.Pdf(listOf(f), s.rImages(images.size))
+        }
+
+        Tool.PHOTOS_A4 -> {
+            if (images.isEmpty()) throw UserError(s.needImage)
+            val f = Library.newFile(ctx, o.outName.ifBlank { s.sufImages + " A4 " + prettyStamp() })
+            PdfTools.photosOnA4(ctx, images, f, o.grid, o.gridFill, o.gridRepeat, progress)
+            ToolResult.Pdf(listOf(f), s.rImages(images.size))
+        }
+
+        Tool.SHADOWS -> {
+            src ?: throw UserError(s.needFile)
+            val f = out(s.sufClean)
+            val n = PdfTools.removeShadows(src, password, f, o.shadow, progress)
+            if (n == 0) ToolResult.Pdf(emptyList(), s.noScannedPages, title = s.noChange)
+            else ToolResult.Pdf(listOf(f), s.rShadows(n))
+        }
+
+        Tool.SEARCHABLE -> {
+            src ?: throw UserError(s.needFile)
+            val render = if (canRender(src)) src else PdfOps.decryptToTemp(ctx, src, password ?: throw PasswordRequired())
+            try {
+                val f = out(s.sufSearchable)
+                val (n, words) = PdfTools.searchable(ctx, src, render, password, f, o.ocrLang, progress)
+                if (n == 0) ToolResult.Pdf(emptyList(), s.alreadySearchable, title = s.noChange)
+                else ToolResult.Pdf(listOf(f), s.rSearchable(n, words))
+            } finally {
+                if (render != src) render.delete()
+            }
         }
 
         Tool.MERGE -> {

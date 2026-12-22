@@ -5,7 +5,13 @@ package com.naru.scanner.ui.home
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.ViewModule
+import androidx.compose.material3.TextButton
+import com.naru.scanner.settings.Prefs
 import androidx.compose.material.icons.automirrored.outlined.MergeType
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WorkspacePremium
@@ -157,7 +163,7 @@ fun HomeScreen(nav: NavHostController) {
         }
     }
     val onImport = { importPdf.launch(arrayOf("application/pdf")) }
-    val onScan = { nav.navigate(Routes.CAMERA) }
+    val onScan = { nav.openTool(Tool.SCAN, null) }
     val actions = rememberDocActions(nav) { refresh++ }
     // تحديد أكتر من ملف في المستندات
     val selection = remember { mutableStateListOf<String>() }
@@ -201,6 +207,8 @@ fun HomeScreen(nav: NavHostController) {
                             nav.openTool(Tool.MERGE, null)
                         }
                     },
+                    onFolder = { actions.moving = picked(); selection.clear() },
+                    onVault = { actions.vault(picked()); selection.clear() },
                     onDelete = { actions.deletingMany = picked() },
                 )
             } else {
@@ -213,7 +221,7 @@ fun HomeScreen(nav: NavHostController) {
 
 /** شريط الأوامر تحت لما تحدد ملفات. */
 @Composable
-private fun SelectionBar(count: Int, onShare: () -> Unit, onMerge: () -> Unit, onDelete: () -> Unit) {
+private fun SelectionBar(count: Int, onShare: () -> Unit, onMerge: () -> Unit, onFolder: () -> Unit, onVault: () -> Unit, onDelete: () -> Unit) {
     val s = LocalStr.current
     Surface(
         shape = RoundedCornerShape(30.dp),
@@ -225,6 +233,8 @@ private fun SelectionBar(count: Int, onShare: () -> Unit, onMerge: () -> Unit, o
         Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             BarAction(s.share, Icons.Outlined.Share, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f), onShare)
             BarAction(s.mergeShort, Icons.AutoMirrored.Outlined.MergeType, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f).alpha(if (count >= 2) 1f else 0.45f), onMerge)
+            BarAction(s.folder, Icons.Outlined.DriveFileMove, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f), onFolder)
+            BarAction(s.tVault, Icons.Outlined.Shield, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f), onVault)
             BarAction(s.delete, Icons.Outlined.Delete, MaterialTheme.colorScheme.error, Modifier.weight(1f).testTag("deleteSelected"), onDelete)
         }
     }
@@ -309,7 +319,7 @@ private fun HomeTab(
     val s = LocalStr.current
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val quick = remember {
-        listOf(Tool.IMAGES_TO_PDF, Tool.EXTRACT_IMAGES, Tool.EDIT, Tool.MERGE, Tool.COMPRESS, Tool.PROTECT, Tool.SPLIT, Tool.PDF_TO_IMAGES)
+        listOf(Tool.ID_CARD, Tool.IMAGES_TO_PDF, Tool.EXTRACT_TEXT, Tool.SIGN, Tool.COMPRESS, Tool.MERGE, Tool.EDIT, Tool.PHOTOS_A4, Tool.EXTRACT_IMAGES, Tool.PROTECT, Tool.VAULT)
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
         item {
@@ -345,8 +355,18 @@ private fun HomeTab(
             }
         }
         if (docs != null && docs.isNotEmpty()) {
-            item { SectionHeader(s.recent, Modifier.padding(top = 14.dp), action = s.seeAll, onAction = onSeeAll) }
             item {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(s.recent, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { Prefs.homeList = !Prefs.homeList }) {
+                        Icon(if (Prefs.homeList) Icons.Outlined.ViewModule else Icons.AutoMirrored.Outlined.ViewList, if (Prefs.homeList) s.gridView else s.showAsCards, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = onSeeAll) { Text(s.seeAll, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+            if (Prefs.homeList) items(docs.take(5), key = { "r:" + it.absolutePath + it.lastModified() }) { f ->
+                DocRow(f, actions) { nav.navigate(Routes.viewer(f)) }
+            } else item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(docs.take(10), key = { it.absolutePath + it.lastModified() }) { f ->
                         RecentCard(f, actions) { nav.navigate(Routes.viewer(f)) }

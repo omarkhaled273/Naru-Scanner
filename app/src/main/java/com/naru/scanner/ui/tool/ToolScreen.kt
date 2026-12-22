@@ -94,8 +94,8 @@ private enum class InputKind { PDF, MULTI_PDF, IMAGES, NONE }
 private val Tool.input: InputKind
     get() = when (this) {
         Tool.MERGE -> InputKind.MULTI_PDF
-        Tool.IMAGES_TO_PDF -> InputKind.IMAGES
-        Tool.SCAN -> InputKind.NONE
+        Tool.IMAGES_TO_PDF, Tool.PHOTOS_A4 -> InputKind.IMAGES
+        Tool.SCAN, Tool.ID_CARD, Tool.VAULT, Tool.TRASH, Tool.FIND_PDFS -> InputKind.NONE
         else -> InputKind.PDF
     }
 
@@ -127,8 +127,8 @@ fun ToolScreen(nav: NavHostController, tool: Tool, initial: File?) {
     // ترتيب الصفحات والكتابة ليهم شاشة خاصة: بعد اختيار الملف نروح لها
     LaunchedEffect(inputs.size, picking) {
         val f = inputs.firstOrNull()
-        if (!picking && f != null && (tool == Tool.ORGANIZE || tool == Tool.EDIT)) {
-            val route = if (tool == Tool.ORGANIZE) Routes.organize(f) else Routes.edit(f)
+        val route = f?.let { Routes.own(tool, it) }
+        if (!picking && route != null) {
             val current = nav.currentBackStackEntry?.destination?.route
             nav.navigate(route) { if (current != null) popUpTo(current) { inclusive = true } }
         }

@@ -13,6 +13,9 @@ class NaruApp : Application() {
         com.naru.scanner.fonts.FontRegistry.init(applicationContext)
         com.naru.scanner.pdf.Branding.init(applicationContext)
         com.naru.scanner.pro.Pro.init(applicationContext)
+        com.naru.scanner.pdf.TextLayer.init(applicationContext)
+        com.naru.scanner.data.FileMeta.init(applicationContext)
         com.naru.scanner.data.Library.cleanOpened(applicationContext)
+        com.naru.scanner.data.Trash.purge(applicationContext)
     }
 }

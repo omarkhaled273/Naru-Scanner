@@ -58,6 +58,7 @@ fun DocPicker(
     hint: String,
     onPicked: (List<File>) -> Unit,
     modifier: Modifier = Modifier,
+    device: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val s = LocalStr.current
@@ -90,7 +91,7 @@ fun DocPicker(
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(
+            if (device) OutlinedButton(
                 onClick = { if (multi) pickMany.launch(arrayOf("application/pdf")) else pickOne.launch(arrayOf("application/pdf")) },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 shape = RoundedCornerShape(16.dp),
@@ -100,7 +101,7 @@ fun DocPicker(
                 HGap()
                 Text(if (multi) s.fromDeviceMany else s.fromDevice)
             }
-            Text(s.orFromDocs, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            if (device) Text(s.orFromDocs, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         Box(Modifier.weight(1f)) {
             val list = docs

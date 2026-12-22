@@ -6,3 +6,6 @@
 -dontwarn org.bouncycastle.**
 -dontwarn javax.xml.**
 -dontwarn org.w3c.dom.**
+# Tesseract: الكود الـ native بينادي على الكلاسات دي بالاسم
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class com.googlecode.leptonica.android.** { *; }

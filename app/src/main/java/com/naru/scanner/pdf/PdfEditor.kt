@@ -57,6 +57,25 @@ object PdfEditor {
     private val POPUP: COSName = COSName.getPDFName("Popup")
 
     fun apply(src: File, out: File, doc: EDoc) {
+        // "إخفاء نهائي": الأول باقي التعديلات، وبعدين المحتوى اللي تحت المربعات بيتشال من الملف نفسه
+        val secure = doc.items.filter { it.type == ItemType.WHITEOUT && it.secure }
+        if (secure.isNotEmpty()) {
+            val tmp = File(out.parentFile, out.name + "." + System.nanoTime() + ".edit")
+            try {
+                write(src, tmp, doc.copy(items = doc.items.filter { it !in secure }), brand = false)
+                val areas = HashMap<Int, List<Redact.Area>>()
+                doc.pages.forEachIndexed { i, p ->
+                    val list = secure.filter { it.page == p.key }
+                    if (list.isNotEmpty()) areas[i] = list.map { Redact.Area(it.corners().map { c -> Redact.turn(c, p.rot, p.wPt, p.hPt) }, it.fill) }
+                }
+                Redact.burn(tmp, out, areas)
+            } finally {
+                tmp.delete()
+            }
+        } else write(src, out, doc, brand = true)
+    }
+
+    private fun write(src: File, out: File, doc: EDoc, brand: Boolean) {
         PdfOps.open(src, null).use { pd ->
             val orig = (0 until pd.numberOfPages).map { pd.getPage(it) }
             orig.forEach { PdfOps.materialize(it) }
@@ -80,7 +99,8 @@ object PdfEditor {
             root.setItem(COSName.KIDS, COSArray())
             root.setInt(COSName.COUNT, 0)
             built.forEach { tree.add(it) }
-            with(PdfOps) { pd.saveTo(out) }
+            if (!brand) Branding.strip(pd)
+            with(PdfOps) { pd.saveTo(out, brand) }
         }
     }
 
@@ -361,7 +381,7 @@ object PdfEditor {
 
     // ───────────────────────── قراءة/تعديل التعليقات ─────────────────────────
 
-    private fun toDisplay(g: PageGeom, px: Float, py: Float): FloatArray {
+    internal fun toDisplay(g: PageGeom, px: Float, py: Float): FloatArray {
         val m = g.matrix
         val a = m.scaleX; val b = m.shearY; val c = m.shearX; val d = m.scaleY
         val e = m.translateX; val f = m.translateY

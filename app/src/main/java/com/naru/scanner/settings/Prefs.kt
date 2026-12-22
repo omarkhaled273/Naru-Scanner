@@ -29,6 +29,8 @@ object Prefs {
     private val _sort = mutableStateOf(DocSort.DATE)
     private val _grid = mutableStateOf(false)
     private val _author = mutableStateOf("")
+    private val _homeList = mutableStateOf(false)
+    private val _night = mutableStateOf(false)
 
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("naru_prefs", Context.MODE_PRIVATE)
@@ -41,6 +43,8 @@ object Prefs {
         _sort.value = enumOr(sp.getString("sort", null), DocSort.DATE)
         _grid.value = sp.getBoolean("grid", false)
         _author.value = sp.getString("author", "") ?: ""
+        _homeList.value = sp.getBoolean("homeList", false)
+        _night.value = sp.getBoolean("night", false)
     }
 
     /** قيم صغيرة للمحرر (آخر خط/لون اتستخدم...). */
@@ -98,6 +102,16 @@ object Prefs {
     var grid: Boolean
         get() = _grid.value
         set(v) = put(_grid, "grid", v)
+
+    /** الأخيرة في الرئيسية: كروت عرضية بدل الشبكة. */
+    var homeList: Boolean
+        get() = _homeList.value
+        set(v) = put(_homeList, "homeList", v)
+
+    /** القراءة الليلية في العارض. */
+    var night: Boolean
+        get() = _night.value
+        set(v) = put(_night, "night", v)
 
     /** اسم صاحب التعليقات في ملفات PDF. */
     var author: String

@@ -1,138 +1,137 @@
 package com.naru.scanner.ui.viewer
 
-import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationState
-import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.exponentialDecay
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.BrandingWatermark
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.BorderColor
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Collections
-import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.LibraryAdd
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.UnfoldLess
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.ViewModule
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
-import com.naru.scanner.i18n.LocalStr
-import com.naru.scanner.pdf.NoteInfo
-import com.naru.scanner.pdf.PdfEditor
-import com.naru.scanner.pdf.PdfSession
-import com.naru.scanner.ui.Tool
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.LibraryAdd
-import androidx.compose.material3.OutlinedButton
+import com.naru.scanner.data.FileMeta
 import com.naru.scanner.data.Library
 import com.naru.scanner.data.PublicFolder
+import com.naru.scanner.data.Vault
+import com.naru.scanner.i18n.LocalStr
+import com.naru.scanner.ocr.Ocr
+import com.naru.scanner.ocr.OcrLang
+import com.naru.scanner.pdf.NoteInfo
+import com.naru.scanner.pdf.PdfEditor
 import com.naru.scanner.pdf.PdfOps
+import com.naru.scanner.pdf.PdfSession
+import com.naru.scanner.pdf.PdfText
+import com.naru.scanner.pdf.TextCache
+import com.naru.scanner.pdf.TextHit
+import com.naru.scanner.pdf.TextPage
 import com.naru.scanner.pro.Pro
+import com.naru.scanner.settings.Prefs
 import com.naru.scanner.ui.Routes
-import com.naru.scanner.ui.common.ProBadge
-import com.naru.scanner.ui.common.TextInputDialog
+import com.naru.scanner.ui.Tool
 import com.naru.scanner.ui.common.ConfirmDialog
 import com.naru.scanner.ui.common.EmptyState
 import com.naru.scanner.ui.common.NaruTopBar
+import com.naru.scanner.ui.common.ProBadge
+import com.naru.scanner.ui.common.ProgressDialog
+import com.naru.scanner.ui.common.TextInputDialog
 import com.naru.scanner.ui.editor.CommentDialog
-import com.naru.scanner.ui.editor.Painter
-import com.naru.scanner.ui.home.MenuItem
+import com.naru.scanner.ui.files.SecureWindow
 import com.naru.scanner.ui.openTool
 import com.naru.scanner.util.copyFileToUri
+import com.naru.scanner.util.findActivity
 import com.naru.scanner.util.formatDate
+import com.naru.scanner.util.printPdf
 import com.naru.scanner.util.shareFiles
 import com.naru.scanner.util.stripPdf
 import com.naru.scanner.util.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.roundToInt
 
 private sealed interface OpenState {
     data object Loading : OpenState
@@ -141,26 +140,72 @@ private sealed interface OpenState {
     data object Broken : OpenState
 }
 
+private enum class Sheet { NONE, TOOLS, PAGES, EXPORT }
+
+/** البحث جوه الملف: بيقرا طبقة النص، ولو الملف صور بيعرض يقرا الكلام من الصورة. */
+private class Finder(private val file: File) {
+    var pages by mutableStateOf<List<TextPage?>?>(null)
+    var hits by mutableStateOf<List<TextHit>>(emptyList())
+    var active by mutableIntStateOf(0)
+    var reading by mutableStateOf<Pair<Int, Int>?>(null)
+    var usedOcr by mutableStateOf(false)
+
+    /** فيه صفحات صور من غير نص. */
+    val needsOcr: Boolean get() = !usedOcr && pages?.any { (it?.letters ?: 0) < 12 } == true
+
+    suspend fun load(ctx: android.content.Context, ocr: Boolean) {
+        TextCache.get(file, true)?.let { pages = it; usedOcr = true; return }
+        if (!ocr) TextCache.get(file, false)?.let { pages = it; return }
+        val list = ArrayList<TextPage?>()
+        try {
+            Ocr.readFile(ctx, file, OcrLang.BOTH, forceOcr = false, allowOcr = ocr) { i, n, p ->
+                withContext(Dispatchers.Main) { list.add(p); if (ocr) reading = (i + 1) to n }
+            }
+        } finally {
+            reading = null
+        }
+        pages = list
+        usedOcr = ocr
+        TextCache.put(file, list, ocr)
+    }
+}
+
 @Composable
 fun ViewerScreen(nav: NavHostController, file: File) {
     val ctx = LocalContext.current
     val s = LocalStr.current
     val scope = rememberCoroutineScope()
-    var menu by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(Sheet.NONE) }
     var version by remember { mutableIntStateOf(0) }
     var openNote by remember { mutableStateOf<NoteInfo?>(null) }
     var editNote by remember { mutableStateOf<NoteInfo?>(null) }
     var delNote by remember { mutableStateOf<NoteInfo?>(null) }
     var showList by remember { mutableStateOf(false) }
-    var jumpTo by remember { mutableStateOf<Int?>(null) }
+    var jump by remember { mutableStateOf<Jump?>(null) }
     var askPassword by remember { mutableStateOf(false) }
     var wrongPw by remember { mutableStateOf(false) }
     var keeping by remember { mutableStateOf(false) }
+    var toVault by remember { mutableStateOf(false) }
     // نسخة متفكّة بكلمة السر = للعرض بس. المشاركة والحفظ بيبقوا للملف الأصلي المحمي (عمرها ما تطلع من غير باسورد)
     val viewOnly = remember(file) { Library.isViewOnly(ctx, file) }
     val source = remember(file) { if (viewOnly) Library.viewSource(file) else file }
     // ملف من برّه (نسخة مؤقتة): مش في ملفاتك
     val external = remember(file) { source != null && Library.isExternal(ctx, source) }
+    // ملف من الخزنة: أول ما الخزنة تتقفل الشاشة دي بتتقفل معاها
+    val fromVault = remember(file) { Vault.isOpened(ctx, file) }
+    SecureWindow(fromVault)
+    if (fromVault) LaunchedEffect(Vault.unlocked) { if (!Vault.unlocked) nav.popBackStack() }
+
+    // القراءة: آخر صفحة + العلامات (ملفات الخزنة والمحمية مابنسجّلش عنها حاجة)
+    val track = !viewOnly
+    val startPage = remember(file) { if (track) FileMeta.progress(file.name)?.page ?: 0 else 0 }
+    var page by rememberSaveable(file.absolutePath) { mutableIntStateOf(startPage) }
+    val marks = remember(file, FileMeta.version) { if (track) FileMeta.bookmarks(file.name) else emptySet() }
+
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val finder = remember(file, version) { Finder(file) }
+    var ocrJob by remember { mutableStateOf<Job?>(null) }
 
     fun keep() {
         keeping = true
@@ -231,81 +276,96 @@ fun ViewerScreen(nav: NavHostController, file: File) {
         }
     }
 
-    val pageCount = (state as? OpenState.Ready)?.session?.pageCount
+    val ready = state as? OpenState.Ready
+    val pageCount = ready?.session?.pageCount
+
+    LaunchedEffect(page, pageCount) {
+        val n = pageCount ?: return@LaunchedEffect
+        delay(700)
+        if (track) FileMeta.setProgress(file.name, page.coerceIn(0, n - 1), n)
+    }
+    // البحث
+    LaunchedEffect(searching, finder) {
+        if (searching && finder.pages == null) runCatching { finder.load(ctx, false) }
+    }
+    LaunchedEffect(query, finder.pages, searching) {
+        val pages = finder.pages
+        if (!searching || pages == null || query.isBlank()) { finder.hits = emptyList(); return@LaunchedEffect }
+        delay(220)
+        val r = withContext(Dispatchers.Default) { PdfText.find(pages, query) }
+        finder.hits = r
+        // أول نتيجة من الصفحة اللي واقف عندها
+        val i = r.indexOfFirst { it.page >= page }.coerceAtLeast(0)
+        finder.active = i
+        r.getOrNull(i)?.let { jump = Jump(it.page, it.rects.firstOrNull()?.get(1)) }
+    }
+    fun step(d: Int) {
+        val n = finder.hits.size
+        if (n == 0) return
+        finder.active = (finder.active + d + n) % n
+        val h = finder.hits[finder.active]
+        jump = Jump(h.page, h.rects.firstOrNull()?.get(1))
+    }
+    fun closeSearch() { searching = false; query = ""; ocrJob?.cancel() }
+    BackHandler(enabled = searching) { closeSearch() }
+
+    fun open(route: String) { sheet = Sheet.NONE; nav.navigate(route) }
+    fun edit(start: String) = open(Routes.edit(file, if (start.isEmpty()) "@$page" else "$start@$page"))
+    fun tool(t: Tool) { sheet = Sheet.NONE; nav.openTool(t, file) }
 
     Scaffold(
         topBar = {
-            NaruTopBar(
+            if (searching) SearchBar(query, { query = it }, finder, onStep = { step(it) }, onClose = { closeSearch() })
+            else NaruTopBar(
                 title = stripPdf(file.name),
                 subtitle = pageCount?.let { s.pages(it) + if (viewOnly) "  •  " + s.viewOnly else "" },
                 onBack = { nav.popBackStack() },
             ) {
-                if (notes.isNotEmpty()) {
-                    IconButton(onClick = { showList = true }) {
-                        BadgedBox(badge = { Badge { Text("${notes.size}") } }) { Icon(Icons.Outlined.ChatBubbleOutline, s.comments) }
+                if (ready != null) {
+                    IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, s.vSearch) }
+                    IconButton(onClick = { Prefs.night = !Prefs.night }) { Icon(if (Prefs.night) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, s.vNight) }
+                    if (track) IconButton(onClick = {
+                        val on = FileMeta.toggleBookmark(file.name, page)
+                        ctx.toast(if (on) s.vBookmarkOn else s.vBookmarkOff)
+                    }) {
+                        val on = page in marks
+                        Icon(if (on) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, s.vBookmark, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                val src = source
-                if (viewOnly) {
-                    // للعرض بس: مشاركة/حفظ الأصلي المحمي، أو فك الحماية (Pro)
-                    if (src != null) {
-                        IconButton(onClick = { ctx.shareFiles(listOf(src)) }) { Icon(Icons.Outlined.Share, s.share) }
-                        Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, s.more) }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                MenuItem(s.saveToDevice, Icons.Outlined.SaveAlt) { menu = false; exportLauncher.launch(src.name) }
-                                MenuItem(s.tUnlock, Icons.Outlined.LockOpen) { menu = false; nav.openTool(Tool.UNLOCK, src) }
-                            }
+                source?.let { src -> IconButton(onClick = { ctx.shareFiles(listOf(src)) }) { Icon(Icons.Outlined.Share, s.share) } }
+            }
+        },
+        bottomBar = {
+            if (ready != null && !searching) Surface(color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 10.dp) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    BarItem(s.vPages, Icons.Outlined.ViewModule, Modifier.weight(1f)) { sheet = Sheet.PAGES }
+                    if (viewOnly) {
+                        BarItem(s.vSearch, Icons.Outlined.Search, Modifier.weight(1f)) { searching = true }
+                        if (source != null) {
+                            BarItem(s.saveToDevice, Icons.Outlined.SaveAlt, Modifier.weight(1f)) { exportLauncher.launch(source.name) }
+                            BarItem(s.tUnlock, Icons.Outlined.LockOpen, Modifier.weight(1f)) { nav.openTool(Tool.UNLOCK, source) }
                         }
-                    }
-                    return@NaruTopBar
-                }
-                IconButton(onClick = { ctx.shareFiles(listOf(file)) }) { Icon(Icons.Outlined.Share, s.share) }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, s.more) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        fun go(t: Tool) { menu = false; nav.openTool(t, file) }
-                        MenuItem(s.saveToDevice, Icons.Outlined.SaveAlt) { menu = false; exportLauncher.launch(file.name) }
-                        HorizontalDivider()
-                        MenuItem(s.tEdit, Icons.Outlined.Edit) { go(Tool.EDIT) }
-                        MenuItem(s.comments, Icons.Outlined.ChatBubbleOutline) { menu = false; showList = true }
-                        MenuItem(s.tOrganize, Icons.Outlined.ViewModule) { go(Tool.ORGANIZE) }
-                        MenuItem(s.tExtract, Icons.Outlined.Collections) { go(Tool.EXTRACT_IMAGES) }
-                        MenuItem(s.toImages, Icons.Outlined.Image) { go(Tool.PDF_TO_IMAGES) }
-                        MenuItem(s.tSplit, Icons.Outlined.ContentCut) { go(Tool.SPLIT) }
-                        MenuItem(s.tWatermark, Icons.AutoMirrored.Outlined.BrandingWatermark) { go(Tool.WATERMARK) }
-                        MenuItem(s.tNumbers, Icons.Outlined.FormatListNumbered) { go(Tool.PAGE_NUMBERS) }
-                        MenuItem(s.compress, Icons.Outlined.UnfoldLess) { go(Tool.COMPRESS) }
-                        MenuItem(s.tProtect, Icons.Outlined.Lock) { go(Tool.PROTECT) }
+                    } else {
+                        BarItem(s.vSign, Icons.Outlined.Gesture, Modifier.weight(1f)) { edit("sign") }
+                        BarItem(s.edit, Icons.Outlined.Edit, Modifier.weight(1f)) { edit("") }
+                        BarItem(s.vMore, Icons.Outlined.Widgets, Modifier.weight(1f)) { sheet = Sheet.TOOLS }
+                        BarItem(s.vExport, Icons.Outlined.IosShare, Modifier.weight(1f), accent = true) { sheet = Sheet.EXPORT }
                     }
                 }
             }
         },
         floatingActionButton = {
-            if (state is OpenState.Ready) {
-                Row(Modifier.navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (external) {
-                        ExtendedFloatingActionButton(
-                            onClick = { if (!keeping) keep() },
-                            icon = { Icon(Icons.Outlined.LibraryAdd, null) },
-                            text = { Text(s.saveToFiles, fontWeight = FontWeight.Bold) },
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.testTag("keepFile"),
-                        )
-                    }
-                    if (!viewOnly) ExtendedFloatingActionButton(
-                        onClick = { nav.openTool(Tool.EDIT, file) },
-                        icon = { Icon(Icons.Outlined.Edit, null) },
-                        text = { Text(s.edit, fontWeight = FontWeight.Bold) },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-            }
+            if (ready != null && external && !searching) ExtendedFloatingActionButton(
+                onClick = { if (!keeping) keep() },
+                icon = { Icon(Icons.Outlined.LibraryAdd, null) },
+                text = { Text(s.saveToFiles, fontWeight = FontWeight.Bold) },
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(bottom = 52.dp).testTag("keepFile"),
+            )
         },
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize().background(Color(0xFF1E1E22))) {
+        Box(Modifier.padding(pad).fillMaxSize().background(if (Prefs.night) Color(0xFF0C0C0E) else Color(0xFF1E1E22))) {
             when (val st = state) {
                 OpenState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 OpenState.Locked -> Box(Modifier.align(Alignment.Center)) {
@@ -326,9 +386,106 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                 OpenState.Broken -> Box(Modifier.align(Alignment.Center)) {
                     EmptyState(s.cantOpen, s.cantOpenBody)
                 }
-                is OpenState.Ready -> PdfPages(st.session, st.sizes, notes, jumpTo, onJumped = { jumpTo = null }) { openNote = it }
+                is OpenState.Ready -> PdfPages(
+                    st.session, st.sizes, notes, Prefs.night, finder.hits, finder.active, marks, page, jump,
+                    onJumped = { jump = null }, onPage = { page = it }, onPages = { sheet = Sheet.PAGES }, onNote = { openNote = it },
+                )
+            }
+            // عدد التعليقات
+            if (ready != null && notes.isNotEmpty() && !searching) Surface(
+                onClick = { showList = true }, shape = RoundedCornerShape(50), color = Color(0xE6202024),
+                modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.ChatBubbleOutline, s.comments, Modifier.size(17.dp), tint = Color.White)
+                    Text(" ${notes.size}", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
+            }
+            // الملف صور: نعرض نقرا الكلام عشان البحث يشتغل
+            if (searching && (finder.needsOcr || finder.reading != null)) Surface(
+                shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(12.dp).fillMaxWidth(),
+            ) {
+                val r = finder.reading
+                Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (r == null) s.vNoText else s.vReading(r.first.coerceAtLeast(1), r.second), style = MaterialTheme.typography.bodyMedium)
+                        if (r != null) LinearProgressIndicator(progress = { r.first.toFloat() / r.second }, modifier = Modifier.fillMaxWidth())
+                    }
+                    if (r == null) TextButton(onClick = {
+                        ocrJob = scope.launch {
+                            finder.reading = 0 to (pageCount ?: 1)
+                            runCatching { finder.load(ctx, true) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) ctx.toast(s.problemWith(it.message ?: "")) }
+                            finder.reading = null
+                        }
+                    }) { Text(s.vReadText, fontWeight = FontWeight.Bold) }
+                    else TextButton(onClick = { ocrJob?.cancel() }) { Text(s.cancel) }
+                }
             }
         }
+    }
+
+    // ───── اللوحات ─────
+    if (ready != null) when (sheet) {
+        Sheet.PAGES -> PagesSheet(ready.session, page, marks, Prefs.night, onPick = { sheet = Sheet.NONE; jump = Jump(it, smooth = false) }, onDismiss = { sheet = Sheet.NONE })
+        Sheet.TOOLS -> {
+            fun t(x: Tool) = SheetAction(x.title(s), x.icon, x.tint, x.pro) { tool(x) }
+            ToolsSheet(
+                listOf(
+                    s.vRead to listOf(
+                        SheetAction(s.vSearch, Icons.Outlined.Search, Color(0xFF2F7BFF)) { sheet = Sheet.NONE; searching = true },
+                        t(Tool.EXTRACT_TEXT),
+                        SheetAction(s.comments, Icons.Outlined.ChatBubbleOutline, Color(0xFFF2A900)) { sheet = Sheet.NONE; showList = true },
+                    ),
+                    s.catEdit to listOf(
+                        SheetAction(s.addText, Icons.Outlined.TextFields, Color(0xFFFF5C8A)) { edit("text") },
+                        SheetAction(s.tSign, Icons.Outlined.Gesture, Color(0xFF6E7BFF)) { edit("sign") },
+                        SheetAction(s.toolMark, Icons.Outlined.BorderColor, Color(0xFFF2A900)) { edit("mark") },
+                        SheetAction(Tool.REDACT.title(s), Tool.REDACT.icon, Tool.REDACT.tint, true) { if (Pro.active) edit("redact") else open(Routes.PRO) },
+                        t(Tool.FILL_FORM), t(Tool.SHADOWS), t(Tool.WATERMARK), t(Tool.PAGE_NUMBERS),
+                    ),
+                    s.catOrganize to listOf(t(Tool.ORGANIZE), t(Tool.SPLIT), t(Tool.COMPRESS), t(Tool.SUGGEST_NAME)),
+                    s.catConvert to listOf(t(Tool.PDF_TO_IMAGES), t(Tool.EXTRACT_IMAGES), t(Tool.SEARCHABLE)),
+                    s.catSecure to listOfNotNull(
+                        t(Tool.PROTECT),
+                        if (!external) SheetAction(s.vMoveToVault, Icons.Outlined.Shield, Color(0xFF2F7BFF), true) {
+                            sheet = Sheet.NONE
+                            when {
+                                !Pro.active -> nav.navigate(Routes.PRO)
+                                !Vault.hasPin(ctx) -> { ctx.toast(s.vaultNeedPin); nav.navigate(Routes.VAULT) }
+                                else -> toVault = true
+                            }
+                        } else null,
+                    ),
+                ),
+                onDismiss = { sheet = Sheet.NONE },
+            )
+        }
+        Sheet.EXPORT -> ExportSheet(
+            s.vExport,
+            listOf(
+                SheetAction(s.vSavePhone, Icons.Outlined.SaveAlt, Color(0xFF12B886)) { sheet = Sheet.NONE; exportLauncher.launch(file.name) } to s.vSavePhoneSub,
+                SheetAction(s.share, Icons.Outlined.Share, Color(0xFF2F7BFF)) { sheet = Sheet.NONE; ctx.shareFiles(listOf(file)) } to s.vShareSub,
+                SheetAction(s.vPrint, Icons.Outlined.Print, Color(0xFF6E7BFF)) {
+                    sheet = Sheet.NONE
+                    runCatching { printPdf(ctx.findActivity() ?: ctx, file, stripPdf(file.name), pageCount ?: 0) }.onFailure { ctx.toast(s.vPrintFail) }
+                } to s.vPrintSub,
+                SheetAction(s.toImages, Icons.Outlined.Image, Color(0xFF8B5CF6)) { tool(Tool.PDF_TO_IMAGES) } to s.vImagesSub,
+                SheetAction(s.tText, Icons.Outlined.TextSnippet, Color(0xFF22C3EE)) { tool(Tool.EXTRACT_TEXT) } to s.tTextSub,
+                SheetAction(s.tProtect, Icons.Outlined.Lock, Color(0xFFEF4444), true) { tool(Tool.PROTECT) } to s.tProtectSub,
+            ),
+            onDismiss = { sheet = Sheet.NONE },
+        )
+        Sheet.NONE -> Unit
+    }
+    if (toVault) {
+        LaunchedEffect(Unit) {
+            val ok = withContext(Dispatchers.IO) { runCatching { Vault.add(ctx, file) }.getOrDefault(false) }
+            toVault = false
+            ctx.toast(if (ok) s.vaultAdded(1) else s.vaultAddFail)
+            if (ok) { PublicFolder.syncAsync(ctx); nav.popBackStack() }
+        }
+        ProgressDialog(s.working, null)
     }
 
     if (askPassword) {
@@ -386,7 +543,7 @@ fun ViewerScreen(nav: NavHostController, file: File) {
                         items(notes) { n ->
                             Surface(
                                 shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                modifier = Modifier.fillMaxWidth().clickable { showList = false; jumpTo = n.page; openNote = n },
+                                modifier = Modifier.fillMaxWidth().clickable { showList = false; jump = Jump(n.page); openNote = n },
                             ) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
                                     NotePin(n.color, Modifier.size(22.dp))
@@ -410,232 +567,46 @@ fun ViewerScreen(nav: NavHostController, file: File) {
 }
 
 @Composable
-private fun NotePin(color: Int, modifier: Modifier) {
-    Canvas(modifier) {
-        drawIntoCanvas { Painter.drawNoteIcon(it.nativeCanvas, size.width / 2f, size.height / 2f, size.minDimension, color, false) }
+private fun BarItem(label: String, icon: ImageVector, modifier: Modifier, accent: Boolean = false, onClick: () -> Unit) {
+    val c = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(icon, null, tint = c, modifier = Modifier.size(23.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = c, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
-/**
- * عرض الصفحات: زوم بصباعين حوالين الصوابع، سحب في كل الاتجاهات وانت مكبّر
- * (من أول صفحة لآخر صفحة)، ودبل تاب للتكبير/الرجوع.
- */
 @Composable
-private fun PdfPages(
-    session: PdfSession,
-    sizes: List<IntArray>,
-    notes: List<NoteInfo>,
-    jumpTo: Int?,
-    onJumped: () -> Unit,
-    onNote: (NoteInfo) -> Unit,
-) {
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    var scale by remember { mutableFloatStateOf(1f) }
-    var ox by remember { mutableFloatStateOf(0f) }
-    var oy by remember { mutableFloatStateOf(0f) }
-    var settled by remember { mutableFloatStateOf(1f) }
-    val current by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
-    val anim = remember { Animatable(0f) }
-    var fling by remember { mutableStateOf<Job?>(null) }
-
-    LaunchedEffect(jumpTo) {
-        val j = jumpTo ?: return@LaunchedEffect
-        scale = 1f; ox = 0f; oy = 0f; settled = 1f
-        runCatching { listState.animateScrollToItem(j) }
-        onJumped()
-    }
-
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
-        val density = LocalDensity.current
-        val W = constraints.maxWidth.toFloat()
-        val H = constraints.maxHeight.toFloat()
-        val baseW = W - with(density) { 24.dp.toPx() }
-        val level = when {
-            settled < 1.6f -> 1f
-            settled < 2.8f -> 2f
-            else -> 3f
-        }
-        val renderWidth = (baseW * level).roundToInt().coerceIn(200, 2400)
-
-        fun clampX(v: Float) = v.coerceIn(-(scale - 1f) * W, 0f)
-        fun clampY(v: Float) = v.coerceIn(-(scale - 1f) * H, 0f)
-
-        /** سحب رأسي: الأول جوه الصفحة المكبرة، والباقي يحرّك القائمة. */
-        fun panY(dy: Float): Boolean {
-            val ny = oy + dy
-            val c = clampY(ny)
-            val left = ny - c
-            oy = c
-            if (left != 0f) {
-                val used = listState.dispatchRawDelta(-left / scale)
-                return used != 0f
-            }
-            return true
-        }
-
-        fun zoomAround(k: Float, c: Offset) {
-            val s1 = (scale * k).coerceIn(1f, 5f)
-            val kk = s1 / scale
-            ox = c.x - (c.x - ox) * kk
-            oy = c.y - (c.y - oy) * kk
-            scale = s1
-            ox = clampX(ox)
-            oy = clampY(oy)
-        }
-
-        Box(
-            Modifier
-                .fillMaxSize()
-                .testTag("viewerPages")
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        fling?.cancel()
-                        val vt = VelocityTracker()
-                        vt.addPosition(down.uptimeMillis, down.position)
-                        var multi = false
-                        var last = down.position
-                        var lastC = Offset.Zero
-                        var lastSpan = 0f
-                        do {
-                            val ev = awaitPointerEvent(PointerEventPass.Initial)
-                            val pressed = ev.changes.filter { it.pressed }
-                            if (pressed.size >= 2) {
-                                val c = pressed.fold(Offset.Zero) { a, ch -> a + ch.position } / pressed.size.toFloat()
-                                val span = pressed.sumOf { (it.position - c).getDistance().toDouble() }.toFloat() / pressed.size
-                                if (multi && lastSpan > 1f && span > 1f) {
-                                    zoomAround(span / lastSpan, c)
-                                    ox = clampX(ox + (c.x - lastC.x))
-                                    panY(c.y - lastC.y)
-                                }
-                                multi = true
-                                lastC = c
-                                lastSpan = span
-                                ev.changes.forEach { it.consume() }
-                            } else if (pressed.size == 1) {
-                                val ch = pressed[0]
-                                if (scale > 1.01f && !multi) {
-                                    val d = ch.position - last
-                                    ox = clampX(ox + d.x)
-                                    panY(d.y)
-                                    vt.addPosition(ch.uptimeMillis, ch.position)
-                                    ch.consume()
-                                }
-                                last = ch.position
-                            }
-                        } while (ev.changes.any { it.pressed })
-                        if (scale < 1.03f) { scale = 1f; ox = 0f; oy = 0f }
-                        settled = scale
-                        if (scale > 1.01f && !multi) {
-                            val v = vt.calculateVelocity()
-                            fling = scope.launch {
-                                var prevX = 0f
-                                var prevY = 0f
-                                val sx = AnimationState(0f, v.x)
-                                launch {
-                                    sx.animateDecay(exponentialDecay(1.6f)) {
-                                        ox = clampX(ox + (value - prevX)); prevX = value
-                                    }
-                                }
-                                AnimationState(0f, v.y).animateDecay(exponentialDecay(1.6f)) {
-                                    if (!panY(value - prevY)) cancelAnimation()
-                                    prevY = value
-                                }
-                            }
-                        }
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { p ->
-                        val target = if (scale > 1.05f) 1f else 2.5f
-                        val from = scale
-                        val ox0 = ox
-                        val oy0 = oy
-                        scope.launch {
-                            anim.snapTo(0f)
-                            anim.animateTo(1f, tween(260)) {
-                                if (target == 1f) {
-                                    scale = from + (1f - from) * value
-                                    ox = ox0 * (1f - value)
-                                    oy = oy0 * (1f - value)
-                                } else {
-                                    zoomAround((from + (target - from) * value) / scale, p)
-                                }
-                            }
-                            settled = scale
-                        }
-                    })
-                },
-        ) {
-            LazyColumn(
-                state = listState,
-                userScrollEnabled = scale <= 1.01f,
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = ox
-                        translationY = oy
-                    },
-            ) {
-                items(sizes.size) { i ->
-                    val sz = sizes[i]
-                    val ratio = sz[0].toFloat() / sz[1].coerceAtLeast(1)
-                    var bmp by remember(i) { mutableStateOf<Bitmap?>(null) }
-                    LaunchedEffect(i, renderWidth) {
-                        session.render(i, renderWidth)?.let { bmp = it }
-                    }
-                    BoxWithConstraints(
-                        Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(ratio.coerceIn(0.1f, 10f))
-                            .shadow(4.dp, RoundedCornerShape(4.dp))
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val b = bmp
-                        if (b != null) {
-                            Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High)
-                        } else {
-                            CircularProgressIndicator(color = Color(0xFFCCCCCC))
-                        }
-                        // التعليقات
-                        val bw = constraints.maxWidth.toFloat()
-                        val bh = constraints.maxHeight.toFloat()
-                        val pin = with(density) { 26.dp.toPx() }
-                        notes.filter { it.page == i }.forEach { n ->
-                            val px = n.x / sz[0].coerceAtLeast(1) * bw
-                            val py = n.y / sz[1].coerceAtLeast(1) * bh
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopStart)
-                                    .offset { IntOffset((px - pin / 2).roundToInt(), (py - pin / 2).roundToInt()) }
-                                    .size(26.dp)
-                                    .graphicsLayer { scaleX = 1f / scale; scaleY = 1f / scale }
-                                    .clickable { onNote(n) },
-                            ) { NotePin(n.color, Modifier.fillMaxSize()) }
-                        }
-                    }
-                }
-            }
-        }
-
-        Surface(
-            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
-            shape = RoundedCornerShape(50),
-            color = Color.Black.copy(alpha = 0.65f),
-        ) {
-            Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("$current / ${sizes.size}", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                if (scale > 1.05f) {
-                    Text("   ${(scale * 100).roundToInt()}%", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium)
-                }
-            }
+private fun SearchBar(query: String, onQuery: (String) -> Unit, finder: Finder, onStep: (Int) -> Unit, onClose: () -> Unit) {
+    val s = LocalStr.current
+    val focus = remember { FocusRequester() }
+    val kb = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, s.back) }
+            TextField(
+                value = query, onValueChange = onQuery, singleLine = true, placeholder = { Text(s.vSearch) },
+                shape = RoundedCornerShape(50),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { kb?.hide(); onStep(0) }),
+                trailingIcon = if (query.isEmpty()) null else ({ IconButton(onClick = { onQuery("") }) { Icon(Icons.Outlined.Close, s.clear) } }),
+                modifier = Modifier.weight(1f).focusRequester(focus).testTag("searchField"),
+            )
+            val n = finder.hits.size
+            if (query.isNotBlank() && finder.pages != null) Text(
+                if (n == 0) s.vNoMatch else s.vMatch(finder.active + 1, n), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                color = if (n == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 6.dp).testTag("matchCount"),
+            )
+            IconButton(onClick = { kb?.hide(); onStep(-1) }, enabled = n > 0, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.KeyboardArrowUp, s.vPrevMatch) }
+            IconButton(onClick = { kb?.hide(); onStep(1) }, enabled = n > 0, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.KeyboardArrowDown, s.vNextMatch) }
         }
     }
 }

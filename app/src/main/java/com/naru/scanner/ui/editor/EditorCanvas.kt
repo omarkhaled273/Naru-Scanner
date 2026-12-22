@@ -35,7 +35,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class Tool { SELECT, TEXT, SIGN, PEN, SHAPE, MARK, NOTE, IMAGE, COVER, PAGES }
+enum class Tool { SELECT, TEXT, SIGN, PEN, SHAPE, MARK, NOTE, IMAGE, COVER, REDACT, PAGES }
 
 /** حالة العرض (زوم + مكان الصفحة على الشاشة). */
 class ViewState {
@@ -349,6 +349,10 @@ fun EditorCanvas(
                     }
                 }
             }
+            Tool.REDACT -> {
+                if (!moved || abs(b.x - a.x) < 3f || abs(b.y - a.y) < 3f) null
+                else st.redact.copy(id = id, page = pg.key, x = min(a.x, b.x), y = min(a.y, b.y), w = abs(b.x - a.x), h = abs(b.y - a.y))
+            }
             Tool.COVER -> {
                 if (!moved || abs(b.x - a.x) < 3f || abs(b.y - a.y) < 3f) null else {
                     val x0 = min(a.x, b.x); val y0 = min(a.y, b.y); val w = abs(b.x - a.x); val h = abs(b.y - a.y)
@@ -382,7 +386,7 @@ fun EditorCanvas(
                     var mode: Mode = when {
                         hh >= 0 && sel != null -> Mode.Handle(hh, sel)
                         t == Tool.PEN -> Mode.Draw(arrayListOf(startPt.x, startPt.y))
-                        t == Tool.SHAPE || t == Tool.MARK || t == Tool.COVER ->
+                        t == Tool.SHAPE || t == Tool.MARK || t == Tool.COVER || t == Tool.REDACT ->
                             if (sel != null && sel.contains(startPt.x, startPt.y, slopPt)) Mode.Move(sel.id, true) else Mode.Create(startPt)
                         else -> {
                             val hit = topHit(items, startPt, slopPt)
@@ -575,6 +579,7 @@ private fun previewFor(t: Tool, a: Offset, b: Offset, st: ToolStyles, pg: EPage)
         if (abs(b.y - a.y) < lineH * 0.8f) st.mark.copy(page = pg.key, x = min(a.x, b.x), y = (a.y + b.y) / 2 - lineH / 2, w = abs(b.x - a.x), h = lineH)
         else st.mark.copy(page = pg.key, x = min(a.x, b.x), y = min(a.y, b.y), w = abs(b.x - a.x), h = abs(b.y - a.y))
     }
+    Tool.REDACT -> st.redact.copy(page = pg.key, x = min(a.x, b.x), y = min(a.y, b.y), w = abs(b.x - a.x), h = abs(b.y - a.y))
     Tool.COVER -> st.cover.copy(page = pg.key, x = min(a.x, b.x), y = min(a.y, b.y), w = abs(b.x - a.x), h = abs(b.y - a.y), fill = if (st.coverAuto) 0xFFF4F4F4.toInt() else st.cover.fill)
     else -> null
 }

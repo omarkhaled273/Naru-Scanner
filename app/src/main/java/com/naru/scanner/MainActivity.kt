@@ -37,6 +37,12 @@ class MainActivity : ComponentActivity() {
         com.naru.scanner.pro.Billing.refresh()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // الخزنة بتتقفل أول ما تخرج من التطبيق (مش مع لفّ الشاشة)
+        if (!isChangingConfigurations) com.naru.scanner.data.Vault.lock(applicationContext)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)

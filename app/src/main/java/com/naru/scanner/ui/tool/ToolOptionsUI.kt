@@ -26,6 +26,9 @@ import com.naru.scanner.pdf.CompressLevel
 import com.naru.scanner.pdf.ImgFormat
 import com.naru.scanner.pdf.NumPos
 import com.naru.scanner.pdf.PageFit
+import com.naru.scanner.pdf.PhotoGrid
+import com.naru.scanner.ocr.OcrLang
+import com.naru.scanner.settings.ScanFilter
 import com.naru.scanner.ui.Tool
 import com.naru.scanner.ui.annotate.ColorRow
 import com.naru.scanner.ui.annotate.InkColors
@@ -43,6 +46,36 @@ fun ToolOptionsUI(tool: Tool, o: ToolOptions) {
                 Hint(s.jpegKept)
             }
             NameField(o, s.fileNameOpt)
+        }
+
+        Tool.PHOTOS_A4 -> {
+            SectionCard(s.photosPerPage) {
+                ChoiceChips(
+                    listOf(PhotoGrid.ONE, PhotoGrid.TWO, PhotoGrid.FOUR, PhotoGrid.SIX, PhotoGrid.NINE).map { it to "${it.count}" },
+                    o.grid,
+                ) { o.grid = it; o.gridRepeat = false }
+                Hint(s.photosRealSize)
+                ChoiceChips(
+                    listOf(PhotoGrid.P4X6 to s.photo4x6, PhotoGrid.P35X45 to s.photo35x45, PhotoGrid.P9X13 to s.photo9x13, PhotoGrid.P10X15 to s.photo10x15),
+                    o.grid,
+                ) { o.grid = it; o.gridRepeat = it == PhotoGrid.P4X6 || it == PhotoGrid.P35X45 }
+            }
+            SectionCard {
+                LabeledRow(s.photosRepeat) { Switch(checked = o.gridRepeat, onCheckedChange = { o.gridRepeat = it }) }
+                if (!o.grid.sized) LabeledRow(s.photosFill) { Switch(checked = o.gridFill, onCheckedChange = { o.gridFill = it }) }
+                else Hint(s.printHint)
+            }
+            NameField(o, s.fileNameOpt)
+        }
+
+        Tool.SHADOWS -> SectionCard(s.level) {
+            ChoiceChips(listOf(ScanFilter.ENHANCED to s.fEnhanced, ScanFilter.DOCUMENT to s.strong, ScanFilter.BW to s.fBW), o.shadow) { o.shadow = it }
+            Hint(s.shadowsHint)
+        }
+
+        Tool.SEARCHABLE -> SectionCard(s.docLanguage) {
+            ChoiceChips(listOf(OcrLang.BOTH to s.langBoth, OcrLang.AR to s.langAr, OcrLang.EN to "English"), o.ocrLang) { o.ocrLang = it }
+            Hint(s.searchableHint)
         }
 
         Tool.EXTRACT_IMAGES, Tool.PDF_TO_IMAGES -> {

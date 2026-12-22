@@ -99,7 +99,7 @@ object ScanProcessor {
     }
 
     /** يقص الورقة ويفردها (perspective) بنسبتها الحقيقية. */
-    fun warp(src: Bitmap, q: Quad, focal: Float = 0f, maxPixels: Long = 40_000_000L): Bitmap {
+    fun warp(src: Bitmap, q: Quad, focal: Float = 0f, maxPixels: Long = 40_000_000L, aspect: Float = 0f): Bitmap {
         if (q.maxDelta(Quad.FULL) < 0.002f) return src.copy(Bitmap.Config.ARGB_8888, true)
         val w = src.width.toFloat()
         val h = src.height.toFloat()
@@ -107,7 +107,9 @@ object ScanProcessor {
         fun d(a: FloatArray, b: FloatArray) = hypot(a[0] - b[0], a[1] - b[1])
         val sideW = max(d(p[0], p[1]), d(p[3], p[2]))
         val sideH = max(d(p[0], p[3]), d(p[1], p[2]))
-        val ratio = pageAspect(q, src.width, src.height, focal)
+        // aspect = نسبة معروفة (بطاقة/جواز): مش محتاجين نحسبها، بس نعرف واقفة ولا نايمة
+        val real = pageAspect(q, src.width, src.height, focal)
+        val ratio = if (aspect <= 0f) real else if (real >= 1f) aspect else 1f / aspect
         // بنحافظ على الدقة: أطول بعد بياخد طول أطول ضلع
         var outH = sideH
         var outW = outH * ratio
@@ -142,7 +144,7 @@ object ScanProcessor {
     /** الصفحة كاملة: فك → قص → لف → فلتر. */
     fun render(ctx: Context, page: ScanPage, maxSide: Int): Bitmap? {
         val src = decode(ctx, page.file, maxSide) ?: return null
-        val warped = warp(src, page.quad, page.focal)
+        val warped = warp(src, page.quad, page.focal, aspect = page.aspect)
         src.recycle()
         val rotated = rotate(warped, page.rotation)
         Filters.apply(rotated, page.filter)

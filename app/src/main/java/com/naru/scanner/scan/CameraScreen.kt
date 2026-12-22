@@ -95,6 +95,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavHostController
 import com.naru.scanner.i18n.LocalStr
+import com.naru.scanner.pdf.IdKind
 import com.naru.scanner.settings.Prefs
 import com.naru.scanner.ui.common.ConfirmDialog
 import com.naru.scanner.util.toast
@@ -128,6 +129,18 @@ private fun lensFocal(cam: Camera): Float = runCatching {
 private fun blend(a: Quad, b: Quad, t: Float): Quad {
     fun m(p: PointF, q: PointF) = PointF(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t)
     return Quad(m(a.tl, b.tl), m(a.tr, b.tr), m(a.br, b.br), m(a.bl, b.bl))
+}
+
+/** اتصوّر كل المطلوب للبطاقة (بيتقرا من الجلسة نفسها عشان يبقى محدّث جوه الكاميرا). */
+private fun cardsDone(): Boolean = ScanSession.idKind?.let { ScanSession.pages.size >= it.faces && ScanSession.retakeId == null } ?: false
+
+/** إطار بمقاس الكارت في نص الكادر (نسبي من 0 لـ 1). */
+private fun guideQuad(card: Float, frame: Float): Quad {
+    val w = if (card > 1.45f) 0.88f else 0.92f
+    val h = (w * frame / card).coerceAtMost(0.8f)
+    val x = (1f - w) / 2f
+    val y = (1f - h) / 2f
+    return Quad(PointF(x, y), PointF(x + w, y), PointF(x + w, y + h), PointF(x, y + h))
 }
 
 @Composable
@@ -209,12 +222,19 @@ private fun CameraContent(nav: NavHostController) {
     var zoomLabel by remember { mutableStateOf<Float?>(null) }
     val flash = remember { Animatable(0f) }
     val pages = ScanSession.pages
+    // وضع البطاقة: وش وبعدين ضهر
+    val idKind = ScanSession.idKind
+    val idFull = cardsDone()
+    // بعد تصوير الوش: التصوير التلقائي مستني البطاقة تتقلب (تختفي أو تتحرك)
+    var waitFlip by remember { mutableStateOf(false) }
+    val guide = idKind?.let { k -> guideQuad(k.aspect, frameAspect) }
 
     fun takePicture() {
         if (busy) return
+        if (cardsDone()) { nav.navigate("idcard"); return }
         busy = true
         autoProgress = 0f
-        val hint = liveQuad
+        val hint = liveQuad ?: ScanSession.idKind?.let { k -> guideQuad(k.aspect, frameAspect) }
         val focal = camera?.let { cam -> lensFocal(cam) * (cam.cameraInfo.zoomState.value?.zoomRatio ?: 1f) } ?: 0f
         val f = File(ScanSession.dir(ctx), "cap_" + System.currentTimeMillis() + ".jpg")
         scope.launch(Dispatchers.Main) { flash.snapTo(0.85f); flash.animateTo(0f, tween(380)) }
@@ -229,7 +249,9 @@ private fun CameraContent(nav: NavHostController) {
                         busy = false
                         cooldownUntil = System.currentTimeMillis() + 2200
                         stableSince = 0L
-                        if (wasRetake) nav.popBackStack()
+                        waitFlip = ScanSession.idKind != null
+                        val k = ScanSession.idKind
+                        if (wasRetake || (k != null && ScanSession.pages.size >= k.faces)) nav.navigate(ScanSession.reviewRoute)
                     }
                 }
 
@@ -250,13 +272,14 @@ private fun CameraContent(nav: NavHostController) {
             q.maxDelta(prev) > 0.08f -> q
             else -> blend(prev, q, 0.45f)
         }
+        if (waitFlip && (q == null || prev == null || q.maxDelta(prev) > 0.10f)) waitFlip = false
         val now = System.currentTimeMillis()
         if (q != null && prev != null && q.maxDelta(prev) < 0.018f) {
             if (stableSince == 0L) stableSince = now
         } else {
             stableSince = 0L
         }
-        val canAuto = auto && !busy && now > cooldownUntil && stableSince > 0L
+        val canAuto = auto && !busy && !waitFlip && !cardsDone() && now > cooldownUntil && stableSince > 0L
         autoProgress = if (canAuto) ((now - stableSince) / 1300f).coerceIn(0f, 1f) else 0f
         if (canAuto && autoProgress >= 1f) takePicture()
     }
@@ -365,6 +388,21 @@ private fun CameraContent(nav: NavHostController) {
                     drawCircle(accent.copy(alpha = detectedAlpha), radius = 4.5.dp.toPx(), center = it)
                 }
             }
+            if (q == null && guide != null) {
+                val vw = size.width
+                val vh = size.height
+                val dw = if (vw / vh > frameAspect) vh * frameAspect else vw
+                val dh = if (vw / vh > frameAspect) vh else vw / frameAspect
+                val ox = (vw - dw) / 2f
+                val oy = (vh - dh) / 2f
+                val tl = Offset(ox + guide.tl.x * dw, oy + guide.tl.y * dh)
+                val br = Offset(ox + guide.br.x * dw, oy + guide.br.y * dh)
+                drawRoundRect(
+                    Color.White.copy(alpha = 0.9f), topLeft = tl, size = androidx.compose.ui.geometry.Size(br.x - tl.x, br.y - tl.y),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius((br.x - tl.x) * 0.037f),
+                    style = Stroke(width = 2.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(16.dp.toPx(), 9.dp.toPx()))),
+                )
+            }
             focusPoint?.let {
                 drawCircle(Color.White, radius = 34.dp.toPx(), center = it, style = Stroke(width = 2.dp.toPx()))
             }
@@ -407,8 +445,13 @@ private fun CameraContent(nav: NavHostController) {
         }
 
         // حالة الاكتشاف
+        val front = pages.isEmpty() || (ScanSession.retakeId != null && pages.firstOrNull()?.id == ScanSession.retakeId)
         val status = when {
             busy -> s.capturing
+            idFull -> s.idReady
+            idKind != null && idKind.faces == 1 -> if (auto && autoProgress > 0f) s.holdSteady else s.idPassportHint
+            idKind != null && waitFlip -> s.idFlip
+            idKind != null && !(auto && autoProgress > 0f) -> if (front) s.idFrontHint else s.idBackHint
             liveQuad == null -> s.detecting
             auto && autoProgress > 0f -> s.holdSteady
             else -> s.pageFound
@@ -421,6 +464,23 @@ private fun CameraContent(nav: NavHostController) {
             Text(status, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
 
+        // نوع الكارت
+        if (idKind != null && pages.isEmpty()) {
+            Row(
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 112.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(IdKind.CARD to s.idCardKind, IdKind.PASSPORT to s.idPassportKind).forEach { (k, label) ->
+                    Text(
+                        label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                        color = if (k == idKind) MaterialTheme.colorScheme.onPrimary else Color.White,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (k == idKind) accent else Color.Black.copy(alpha = 0.55f))
+                            .clickable { ScanSession.begin(ctx, k) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+
         // الأزرار تحت
         BottomControls(
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -430,12 +490,14 @@ private fun CameraContent(nav: NavHostController) {
             onGalleryPicked = { uris ->
                 if (uris.isNotEmpty()) scope.launch(Dispatchers.Main) {
                     busy = true
-                    uris.forEach { ScanSession.addUri(ctx, it) }
+                    // البطاقة: وش وضهر بس
+                    val list = if (idKind == null) uris else uris.take(if (ScanSession.retakeId != null) 1 else (idKind.faces - pages.size).coerceAtLeast(0))
+                    list.forEach { ScanSession.addUri(ctx, it) }
                     busy = false
-                    if (ScanSession.retakeId == null) nav.navigate("review") else nav.popBackStack()
+                    if (pages.isNotEmpty()) nav.navigate(ScanSession.reviewRoute)
                 }
             },
-            onReview = { if (pages.isNotEmpty()) nav.navigate("review") },
+            onReview = { if (pages.isNotEmpty()) nav.navigate(ScanSession.reviewRoute) },
         )
     }
 

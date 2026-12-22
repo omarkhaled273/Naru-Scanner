@@ -4,7 +4,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Collections
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Gesture
@@ -20,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +33,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
+import com.naru.scanner.data.FileMeta
 import com.naru.scanner.data.Library
+import com.naru.scanner.data.Trash
+import com.naru.scanner.data.Vault
+import com.naru.scanner.pro.Pro
+import com.naru.scanner.ui.Routes
+import com.naru.scanner.ui.common.ProgressDialog
+import com.naru.scanner.ui.files.FolderDialog
 import com.naru.scanner.data.PublicFolder
 import com.naru.scanner.i18n.LocalStr
 import com.naru.scanner.pdf.Thumbs
@@ -51,8 +62,17 @@ class DocActions(val nav: NavHostController, private val startExport: (File) -> 
     var renaming by mutableStateOf<File?>(null)
     var deleting by mutableStateOf<File?>(null)
     var deletingMany by mutableStateOf<List<File>?>(null)
+    /** ملفات هتتنقل لفولدر. */
+    var moving by mutableStateOf<List<File>?>(null)
+    /** ملفات هتتنقل للخزنة. */
+    var toVault by mutableStateOf<List<File>?>(null)
 
     fun export(f: File) = startExport(f)
+
+    /** نقل للخزنة (Pro). */
+    fun vault(files: List<File>) {
+        if (!Pro.active) nav.navigate(Routes.PRO) else toVault = files
+    }
 }
 
 @Composable
@@ -100,7 +120,8 @@ fun rememberDocActions(nav: NavHostController, onChanged: () -> Unit): DocAction
             destructive = true,
             onConfirm = {
                 actions.deleting = null
-                f.delete()
+                if (Trash.put(ctx, f)) ctx.toast(s.movedToTrash)
+                Thumbs.invalidate()
                 PublicFolder.syncAsync(ctx)
                 onChanged()
             },
@@ -115,13 +136,44 @@ fun rememberDocActions(nav: NavHostController, onChanged: () -> Unit): DocAction
             destructive = true,
             onConfirm = {
                 actions.deletingMany = null
-                list.forEach { it.delete() }
+                list.forEach { Trash.put(ctx, it) }
+                ctx.toast(s.movedToTrash)
                 Thumbs.invalidate()
                 PublicFolder.syncAsync(ctx)
                 onChanged()
             },
             onDismiss = { actions.deletingMany = null },
         )
+    }
+    actions.moving?.let { list ->
+        FolderDialog(
+            current = list.map { FileMeta.folder(it.name) }.distinct().singleOrNull(),
+            onPick = { folder ->
+                actions.moving = null
+                FileMeta.setFolder(list.map { it.name }, folder)
+                ctx.toast(s.movedTo(folder ?: s.noFolder))
+                onChanged()
+            },
+            onDismiss = { actions.moving = null },
+        )
+    }
+    actions.toVault?.let { list ->
+        LaunchedEffect(list) {
+            // أول مرة: لازم رقم سري الأول
+            if (!Vault.hasPin(ctx)) {
+                ctx.toast(s.vaultNeedPin)
+                actions.toVault = null
+                nav.navigate(Routes.VAULT)
+                return@LaunchedEffect
+            }
+            val n = withContext(Dispatchers.IO) { list.count { runCatching { Vault.add(ctx, it) }.getOrDefault(false) } }
+            Thumbs.invalidate()
+            PublicFolder.syncAsync(ctx)
+            ctx.toast(if (n > 0) s.vaultAdded(n) else s.vaultAddFail)
+            actions.toVault = null
+            onChanged()
+        }
+        ProgressDialog(s.working, null)
     }
     return actions
 }
@@ -137,11 +189,14 @@ fun DocMenuButton(f: File, actions: DocActions, tint: Color = MaterialTheme.colo
             MenuItem(s.share, Icons.Outlined.Share) { open = false; ctx.shareFiles(listOf(f)) }
             MenuItem(s.saveToDevice, Icons.Outlined.SaveAlt) { open = false; actions.export(f) }
             MenuItem(s.rename, Icons.Outlined.Edit) { open = false; actions.renaming = f }
+            MenuItem(s.tSuggest, Icons.Outlined.AutoAwesome) { open = false; actions.nav.openTool(Tool.SUGGEST_NAME, f) }
+            MenuItem(s.moveToFolder, Icons.Outlined.DriveFileMove) { open = false; actions.moving = listOf(f) }
             HorizontalDivider()
             MenuItem(s.tEdit, Icons.Outlined.Gesture) { open = false; actions.nav.openTool(Tool.EDIT, f) }
             MenuItem(s.tOrganize, Icons.Outlined.ViewModule) { open = false; actions.nav.openTool(Tool.ORGANIZE, f) }
-            MenuItem(s.tExtract, Icons.Outlined.Collections) { open = false; actions.nav.openTool(Tool.EXTRACT_IMAGES, f) }
+            MenuItem(s.tText, Icons.Outlined.TextSnippet) { open = false; actions.nav.openTool(Tool.EXTRACT_TEXT, f) }
             HorizontalDivider()
+            MenuItem(s.vMoveToVault, Icons.Outlined.Shield) { open = false; actions.vault(listOf(f)) }
             MenuItem(s.delete, Icons.Outlined.Delete, MaterialTheme.colorScheme.error) { open = false; actions.deleting = f }
         }
     }

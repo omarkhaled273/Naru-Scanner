@@ -51,6 +51,8 @@ data class EItem(
     val comment: String = "",
     val author: String = "",
     val date: Long = 0L,
+    /** تغطية: true = إخفاء نهائي (الكلام اللي تحت بيتشال من الملف نفسه). */
+    val secure: Boolean = false,
 ) {
     val isLine: Boolean get() = type == ItemType.SHAPE && (shape == ShapeKind.LINE || shape == ShapeKind.ARROW)
     val isBox: Boolean get() = !isLine && type != ItemType.NOTE

@@ -7,6 +7,16 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.naru.scanner.ui.common.TextInputDialog
+import com.naru.scanner.ui.common.ConfirmDialog
+import com.naru.scanner.data.FileMeta
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -104,8 +114,13 @@ fun DocsTab(
     val sort = Prefs.sort
     val grid = Prefs.grid
 
-    val shown = remember(docs, query, sort) {
-        val base = docs.orEmpty().filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+    // الفولدر المعروض (null = الكل)
+    var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    val meta = FileMeta.version
+    val folders = remember(meta) { FileMeta.folders() }
+    LaunchedEffect(folders) { if (folder != null && folder !in folders) folder = null }
+    val shown = remember(docs, query, sort, folder, meta) {
+        val base = docs.orEmpty().filter { (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) && (folder == null || FileMeta.folder(it.name) == folder) }
         when (sort) {
             DocSort.DATE -> base.sortedByDescending { it.lastModified() }
             DocSort.NAME -> base.sortedBy { it.name.lowercase() }
@@ -157,8 +172,9 @@ fun DocsTab(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
         )
+        if (!docs.isNullOrEmpty()) FolderChips(folders, folder, docs) { folder = it }
         when {
             docs == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             docs.isEmpty() -> Box(Modifier.fillMaxSize().padding(bottom = 110.dp), contentAlignment = Alignment.Center) {
@@ -174,7 +190,7 @@ fun DocsTab(
             }
             grid -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 130.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -206,6 +222,60 @@ fun DocsTab(
     }
 }
 
+/** فولدرات فوق القائمة: الكل + كل فولدر + جديد. دوسة مطوّلة على الفولدر = تغيير اسم أو حذف. */
+@Composable
+private fun FolderChips(folders: List<String>, current: String?, docs: List<File>, onPick: (String?) -> Unit) {
+    val s = LocalStr.current
+    var creating by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf<String?>(null) }
+    val counts = remember(docs, FileMeta.version) { docs.groupingBy { FileMeta.folder(it.name) ?: "" }.eachCount() }
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp),
+    ) {
+        item(key = "all") { Chip(s.allFiles, docs.size, current == null, onLong = null) { onPick(null) } }
+        items(folders, key = { "f:$it" }) { f ->
+            Box {
+                Chip(f, counts[f] ?: 0, current == f, onLong = { menuFor = f }) { onPick(if (current == f) null else f) }
+                DropdownMenu(expanded = menuFor == f, onDismissRequest = { menuFor = null }) {
+                    MenuItem(s.renameFolder, Icons.Outlined.Edit) { menuFor = null; renaming = f }
+                    MenuItem(s.deleteFolder, Icons.Outlined.Delete, MaterialTheme.colorScheme.error) { menuFor = null; deleting = f }
+                }
+            }
+        }
+        item(key = "new") {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).clickable { creating = true },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.CreateNewFolder, s.newFolder, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary) }
+        }
+    }
+    if (creating) TextInputDialog(title = s.newFolder, label = s.folderName, onConfirm = { creating = false; FileMeta.addFolder(it.trim()) }, onDismiss = { creating = false })
+    renaming?.let { f ->
+        TextInputDialog(title = s.renameFolder, initial = f, label = s.folderName, onConfirm = { renaming = null; FileMeta.renameFolder(f, it); if (current == f) onPick(it.trim()) }, onDismiss = { renaming = null })
+    }
+    deleting?.let { f ->
+        ConfirmDialog(title = s.deleteFolder, text = s.deleteFolderBody, confirm = s.delete, destructive = true, onConfirm = { deleting = null; FileMeta.deleteFolder(f); onPick(null) }, onDismiss = { deleting = null })
+    }
+}
+
+@Composable
+private fun Chip(label: String, count: Int, on: Boolean, onLong: (() -> Unit)?, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(if (on) cs.primary else cs.surfaceContainer)
+            .combinedClickable(onLongClick = onLong, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimary else cs.onSurface, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+        HGap(6)
+        Text("$count", style = MaterialTheme.typography.labelMedium, color = (if (on) cs.onPrimary else cs.onSurfaceVariant).copy(alpha = 0.8f))
+    }
+}
+
+/** كارت عرضي: صورة أول صفحة + الاسم + التفاصيل + وصلت لفين في القراءة. */
 @Composable
 fun DocRow(
     f: File,
@@ -217,41 +287,68 @@ fun DocRow(
     onOpen: () -> Unit,
 ) {
     val s = LocalStr.current
+    val cs = MaterialTheme.colorScheme
     var pages by remember { mutableIntStateOf(-1) }
     var locked by remember { mutableStateOf(false) }
-    val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent, label = "selbg")
+    val bg by animateColorAsState(if (selected) cs.primary.copy(alpha = 0.16f) else cs.surfaceContainer, label = "selbg")
+    val read = remember(f.name, FileMeta.version) { FileMeta.progress(f.name) }
+    val folder = remember(f.name, FileMeta.version) { FileMeta.folder(f.name) }
     Row(
         modifier
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(bg)
+            .border(1.5.dp, if (selected) cs.primary else Color.Transparent, RoundedCornerShape(22.dp))
             .bouncyClick(onLongClick = onLongClick, onClick = onOpen)
             .testTag("doc:" + f.name)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DocThumb(f, Modifier.size(58.dp, 76.dp), corner = 12) { pages = it.pages; locked = it.locked }
+        DocThumb(f, Modifier.size(64.dp, 84.dp), corner = 12) { pages = it.pages; locked = it.locked }
         HGap(14)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(stripPdf(f.name), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stripPdf(f.name), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (locked) {
-                    Icon(Icons.Outlined.Lock, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Outlined.Lock, null, Modifier.size(13.dp), tint = cs.primary)
                     HGap(3)
-                    Text(s.locked, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(s.locked, style = MaterialTheme.typography.labelMedium, color = cs.primary)
                 } else if (pages > 0) {
-                    Text(s.pages(pages), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(s.pages(pages), style = MaterialTheme.typography.labelMedium, color = cs.primary)
                 }
-                Text("  •  " + formatSize(f.length()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("  •  " + formatSize(f.length()), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
             }
-            Text(formatDate(f.lastModified()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(formatDate(f.lastModified()), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+                if (folder != null) {
+                    HGap(6)
+                    Icon(Icons.Outlined.Folder, null, Modifier.size(12.dp), tint = cs.onSurfaceVariant)
+                    HGap(3)
+                    Text(folder, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (read != null && read.pages > 1 && !locked) ReadingBar(read.page + 1, read.pages)
         }
         if (selecting) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { SelectMark(selected) }
         } else {
             DocMenuButton(f, actions)
         }
+    }
+}
+
+/** شريط القراءة: وصلت لصفحة كام. */
+@Composable
+fun ReadingBar(page: Int, pages: Int) {
+    val s = LocalStr.current
+    val cs = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+        Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(50)).background(cs.surfaceContainerHighest)) {
+            Box(Modifier.fillMaxWidth((page.toFloat() / pages).coerceIn(0f, 1f)).height(5.dp).clip(RoundedCornerShape(50)).background(cs.primary))
+        }
+        HGap(8)
+        Text(s.readPage(page, pages), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
     }
 }
 

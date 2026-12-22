@@ -17,6 +17,16 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.naru.scanner.data.Library
 import com.naru.scanner.data.PublicFolder
+import com.naru.scanner.data.Vault
+import com.naru.scanner.pdf.IdKind
+import com.naru.scanner.scan.IdCardScreen
+import com.naru.scanner.scan.ScanSession
+import com.naru.scanner.ui.files.FoldersScreen
+import com.naru.scanner.ui.files.TrashScreen
+import com.naru.scanner.ui.files.VaultScreen
+import com.naru.scanner.ui.form.FormScreen
+import com.naru.scanner.ui.text.SuggestScreen
+import com.naru.scanner.ui.text.TextScreen
 import com.naru.scanner.i18n.I18n
 import com.naru.scanner.scan.CameraScreen
 import com.naru.scanner.scan.CropScreen
@@ -42,18 +52,37 @@ object Routes {
     private fun enc(f: File) = Uri.encode(f.absolutePath)
     fun viewer(f: File) = "viewer?path=${enc(f)}"
     fun organize(f: File) = "organize?path=${enc(f)}"
-    fun edit(f: File) = "edit?path=${enc(f)}"
+    fun edit(f: File, start: String = "") = "edit?path=${enc(f)}&start=${Uri.encode(start)}"
+    const val VAULT = "vault"
+    const val TRASH = "trash"
+    const val FOLDERS = "folders"
+
+    /** الأدوات اللي ليها شاشة لوحدها (بعد ما الملف يتحدد). null = شاشة الأدوات العادية. */
+    fun own(t: Tool, f: File): String? = when (t) {
+        Tool.ORGANIZE -> organize(f)
+        Tool.EDIT -> edit(f)
+        Tool.SIGN -> edit(f, "sign")
+        Tool.REDACT -> edit(f, "redact")
+        Tool.FILL_FORM -> "form?path=${enc(f)}"
+        Tool.EXTRACT_TEXT -> "text?path=${enc(f)}"
+        Tool.SUGGEST_NAME -> "suggest?path=${enc(f)}"
+        else -> null
+    }
     fun tool(t: Tool, f: File? = null) = if (f == null) "tool/${t.id}" else "tool/${t.id}?path=${enc(f)}"
 }
 
 /** بيفتح الأداة المناسبة لملف معيّن. */
 fun NavHostController.openTool(t: Tool, f: File?) {
-    if (t.pro && !Pro.active) { navigate(Routes.PRO); return }
-    when {
-        t == Tool.SCAN -> navigate(Routes.CAMERA)
-        t == Tool.ORGANIZE && f != null -> navigate(Routes.organize(f))
-        t == Tool.EDIT && f != null -> navigate(Routes.edit(f))
-        else -> navigate(Routes.tool(t, f))
+    // الخزنة: لو فيها ملفات بتتفتح دايماً (حتى لو الاشتراك خلص) عشان المستخدم يقدر يطلّع ملفاته
+    val vaultInUse = t == Tool.VAULT && Vault.count(context) > 0
+    if (t.pro && !Pro.active && !vaultInUse) { navigate(Routes.PRO); return }
+    when (t) {
+        Tool.SCAN -> { ScanSession.begin(context, null); navigate(Routes.CAMERA) }
+        Tool.ID_CARD -> { ScanSession.begin(context, IdKind.CARD); navigate(Routes.CAMERA) }
+        Tool.VAULT -> navigate(Routes.VAULT)
+        Tool.TRASH -> navigate(Routes.TRASH)
+        Tool.FIND_PDFS -> navigate(Routes.FOLDERS)
+        else -> navigate(f?.let { Routes.own(t, it) } ?: Routes.tool(t, f))
     }
 }
 
@@ -112,9 +141,25 @@ fun NaruNavHost(incomingPdf: Uri?, onIncomingHandled: () -> Unit) {
             val path = e.arguments?.getString("path")
             if (path != null) OrganizeScreen(nav, File(path))
         }
-        composable("edit?path={path}", arguments = pathArg) { e ->
+        composable(
+            "edit?path={path}&start={start}",
+            arguments = pathArg + navArgument("start") { type = NavType.StringType; defaultValue = "" },
+        ) { e ->
             val path = e.arguments?.getString("path")
-            if (path != null) EditorScreen(nav, File(path))
+            if (path != null) EditorScreen(nav, File(path), e.arguments?.getString("start") ?: "")
+        }
+        composable("idcard") { IdCardScreen(nav) }
+        composable(Routes.VAULT) { VaultScreen(nav) }
+        composable(Routes.TRASH) { TrashScreen(nav) }
+        composable(Routes.FOLDERS) { FoldersScreen(nav) }
+        composable("form?path={path}", arguments = pathArg) { e ->
+            e.arguments?.getString("path")?.let { FormScreen(nav, File(it)) }
+        }
+        composable("text?path={path}", arguments = pathArg) { e ->
+            e.arguments?.getString("path")?.let { TextScreen(nav, File(it)) }
+        }
+        composable("suggest?path={path}", arguments = pathArg) { e ->
+            e.arguments?.getString("path")?.let { SuggestScreen(nav, File(it)) }
         }
         composable(
             "tool/{tool}?path={path}",

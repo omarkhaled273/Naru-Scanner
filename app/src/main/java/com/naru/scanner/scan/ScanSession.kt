@@ -5,14 +5,17 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.naru.scanner.data.Library
 import com.naru.scanner.data.PublicFolder
+import com.naru.scanner.pdf.IdKind
 import com.naru.scanner.pdf.PageFit
 import com.naru.scanner.pdf.PdfOps
+import com.naru.scanner.pdf.PdfTools
 import com.naru.scanner.settings.Prefs
 import com.naru.scanner.settings.ScanFilter
 import com.naru.scanner.util.MediaSaver
@@ -25,7 +28,7 @@ import java.io.File
 import java.util.Locale
 
 /** focal = البعد البؤري ÷ قطر الصورة (0 = مش معروف) عشان نحسب نسبة الورقة الحقيقية. */
-class ScanPage(val id: Long, val file: File, quad: Quad, val detected: Boolean, val focal: Float = 0f) {
+class ScanPage(val id: Long, val file: File, quad: Quad, val detected: Boolean, val focal: Float = 0f, val aspect: Float = 0f) {
     var quad by mutableStateOf(quad)
     var rotation by mutableIntStateOf(0)
     var filter by mutableStateOf(Prefs.defaultFilter)
@@ -47,6 +50,21 @@ object ScanSession {
     /** اسم الملف اللي هيتحفظ (المستخدم يقدر يغيّره من المراجعة). */
     var docName by mutableStateOf("")
 
+    /** وضع البطاقة (وش وضهر على ورقة A4). null = مسح عادي. */
+    var idKind by mutableStateOf<IdKind?>(null)
+
+    /** 1 = الحجم الحقيقي. */
+    var idScale by mutableFloatStateOf(1f)
+
+    /** شاشة المراجعة المناسبة للوضع الحالي. */
+    val reviewRoute: String get() = if (idKind != null) "idcard" else "review"
+
+    /** بداية تصوير جديدة: لو الوضع اتغيّر (بطاقة ↔ ورق) بنبدأ من الأول. */
+    fun begin(ctx: Context, kind: IdKind?) {
+        if (idKind != kind) clear(ctx)
+        idKind = kind
+    }
+
     private val cpu = Mutex()
     private val previews = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
@@ -60,6 +78,7 @@ object ScanSession {
         pages.clear()
         retakeId = null
         docName = ""
+        idScale = 1f
         previews.evictAll()
         dir(ctx).deleteRecursively()
     }
@@ -76,11 +95,28 @@ object ScanSession {
         val q = cpu.withLock {
             val bmp = ScanProcessor.decode(ctx, f, 1024)
             val d = bmp?.let { DocDetector.detect(it, 1024) }
+            // بطاقة: لو الشكل اللي لقيناه نسبته بعيدة عن الكارت يبقى مش هو
+            val k = idKind
+            val ok = if (d == null || k == null) d else {
+                val r = ScanProcessor.pageAspect(d, bmp.width, bmp.height, focal).let { if (it < 1f) 1f / it else it }
+                if (r / k.aspect in 0.8f..1.25f) d else null
+            }
             bmp?.recycle()
-            d
+            ok
         }
         val fr = if (focal > 0f) focal else exifFocal(f)
-        val page = ScanPage(nextId++, f, q ?: hint ?: Quad.inset(0.03f), detected = q != null || hint != null, focal = fr)
+        val kind = idKind
+        val page = ScanPage(nextId++, f, q ?: hint ?: Quad.inset(0.03f), detected = q != null || hint != null, focal = fr, aspect = kind?.aspect ?: 0f)
+        if (kind != null) {
+            // ألوان البطاقة زي ما هي، ولو اتصورت واقفة بننيّمها
+            page.filter = ScanFilter.ORIGINAL
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(f.absolutePath, o)
+            val turned = runCatching { androidx.exifinterface.media.ExifInterface(f.absolutePath).getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1) in 5..8
+            val w = if (turned) o.outHeight else o.outWidth
+            val h = if (turned) o.outWidth else o.outHeight
+            if (w > 0 && h > 0 && ScanProcessor.pageAspect(page.quad, w, h, fr) < 1f) page.rotation = 90
+        }
         withContext(Dispatchers.Main) {
             val retake = retakeId?.let { id -> pages.indexOfFirst { it.id == id } } ?: -1
             if (retake >= 0) {
@@ -109,7 +145,7 @@ object ScanSession {
                 previews.get(key) ?: run {
                     // الورقة بتبقى جزء من الصورة، فبنفك أكبر شوية عشان الصفحة نفسها تطلع بالدقة المطلوبة
                     val src = ScanProcessor.decode(ctx, page.file, (maxSide * 1.35f).toInt().coerceAtMost(4200)) ?: return@run null
-                    var warped = ScanProcessor.warp(src, page.quad, page.focal)
+                    var warped = ScanProcessor.warp(src, page.quad, page.focal, aspect = page.aspect)
                     src.recycle()
                     val big = maxOf(warped.width, warped.height)
                     if (big > maxSide) {
@@ -151,6 +187,65 @@ object ScanSession {
         work.deleteRecursively()
         PublicFolder.syncAsync(ctx)
         out
+    }
+
+    /** وشوش البطاقة بأعلى جودة (JPEG) جاهزة للتركيب على A4. */
+    private suspend fun idFaces(ctx: Context, work: File, progress: (Float) -> Unit): List<File> {
+        val list = withContext(Dispatchers.Main) { pages.toList() }
+        return cpu.withLock {
+            list.mapIndexed { i, p ->
+                val b = ScanProcessor.render(ctx, p, 3600) ?: throw IllegalStateException("card ${i + 1}")
+                val f = File(work, "id$i.jpg")
+                ScanProcessor.saveJpeg(b, f, 95)
+                b.recycle()
+                progress((i + 1f) / (list.size + 1))
+                f
+            }
+        }
+    }
+
+    /** البطاقة (وش وضهر) على ورقة A4 واحدة. */
+    suspend fun saveIdPdf(ctx: Context, name: String, progress: (Float) -> Unit): File = withContext(Dispatchers.Default) {
+        val work = File(dir(ctx), "out").also { it.deleteRecursively(); it.mkdirs() }
+        val faces = idFaces(ctx, work, progress)
+        val out = Library.newFile(ctx, name)
+        withContext(Dispatchers.IO) { PdfTools.idCard(ctx, faces, out, idKind ?: IdKind.CARD, idScale) }
+        progress(1f)
+        work.deleteRecursively()
+        PublicFolder.syncAsync(ctx)
+        out
+    }
+
+    /** ورقة A4 بالبطاقة كصورة في المعرض (300 DPI). */
+    suspend fun saveIdImage(ctx: Context, folder: String, progress: (Float) -> Unit) = withContext(Dispatchers.Default) {
+        val work = File(dir(ctx), "out").also { it.deleteRecursively(); it.mkdirs() }
+        val faces = idFaces(ctx, work, progress).mapNotNull { ScanProcessor.decode(ctx, it, 3600) }
+        val kind = idKind ?: IdKind.CARD
+        val sheet = Bitmap.createBitmap(2480, 3508, Bitmap.Config.ARGB_8888)
+        sheet.eraseColor(android.graphics.Color.WHITE)
+        val c = android.graphics.Canvas(sheet)
+        val k = 2480 / 595.28f
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE; strokeWidth = 1.6f; color = android.graphics.Color.rgb(204, 204, 204)
+        }
+        PdfTools.cardSlots(kind, idScale, faces.map { it.width >= it.height }).forEachIndexed { i, s ->
+            val r = android.graphics.RectF(s[0] * k, s[1] * k, (s[0] + s[2]) * k, (s[1] + s[3]) * k)
+            val rad = kind.radiusMm * com.naru.scanner.pdf.MM * idScale * k
+            c.save()
+            c.clipPath(android.graphics.Path().apply { addRoundRect(r, rad, rad, android.graphics.Path.Direction.CW) })
+            c.drawBitmap(faces[i], null, r, paint)
+            c.restore()
+            c.drawRoundRect(r, rad, rad, line)
+            faces[i].recycle()
+        }
+        val out = com.naru.scanner.pdf.Branding.stamp(sheet)
+        withContext(Dispatchers.IO) {
+            MediaSaver.save(ctx, folder, "id_" + System.currentTimeMillis() + ".jpg", "image/jpeg") { out.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        }
+        out.recycle()
+        work.deleteRecursively()
+        progress(1f)
     }
 
     /** بيحفظ الصفحات كصور JPEG في المعرض. */

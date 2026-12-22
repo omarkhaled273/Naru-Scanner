@@ -45,7 +45,9 @@ object Library {
         val clean = sanitize(stripPdf(newName))
         if (clean == stripPdf(file.name)) return file
         val target = newFile(ctx, clean, file.parentFile ?: dir(ctx))
-        return if (file.renameTo(target)) target else null
+        if (!file.renameTo(target)) return null
+        FileMeta.move(file.name, target.name)
+        return target
     }
 
     /** ينسخ PDF من الجهاز للمكتبة. */
